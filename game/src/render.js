@@ -215,7 +215,7 @@ function drawHud(ctx, gameState) {
   ctx.font = 'bold 13px monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('KEBUN ATAP · ROOFTOP GARDEN', 512, 22);
+  ctx.fillText('ROOFTOP GARDEN', 512, 22);
   ctx.textAlign = 'left';
 
   // Top-left: season calendar panel — badge, season + day, weather, 4 season chips.

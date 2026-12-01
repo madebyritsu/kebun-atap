@@ -30,6 +30,10 @@ export const CROPS = {
     label: 'Strawberry', seasons: ['Spring'], daysToRipe: 3, coins: 6,
     leaf: ['#4a6b3e', '#5a7d4a', '#6b8f5a', '#7ba05b'], fruit: '#c25a34', fruitHi: '#e88a5a',
   },
+  sweetBerry: {
+    label: 'Sweet Berry', seasons: ['Spring'], daysToRipe: 3, coins: 6,
+    leaf: ['#4a6b3e', '#5a7d4a', '#6b8f5a', '#7ba05b'], fruit: '#c25a34', fruitHi: '#e88a5a',
+  },
   tomato: {
     label: 'Tomato', seasons: ['Summer'], daysToRipe: 4, coins: 8,
     leaf: ['#4a6b3e', '#5a7d4a', '#6b8f5a', '#7ba05b'], fruit: '#c25a34', fruitHi: '#e88a5a',
@@ -103,10 +107,10 @@ export const SEASON_STYLE = {
     sun: '#fffbe8', sunPos: [420, 14], sunR: 10, sunGlow: 78, cloud: '#ffffff', cloudAlpha: 0.55,
     cityFar: '#4a5a7a', cityMid: '#5a6a82', cityAlpha: 0.42, midAlpha: 0.55,
     haze: 'rgba(255,220,150,0.45)', mist: 'rgba(255,225,160,0.4)',
-    rain: true, rainDrops: 46, snow: false, snowflakes: 0,
+    rain: false, rainDrops: 0, snow: false, snowflakes: 0,
     deckTint: 0, soilWetTint: '#2e2118', vignette: 'rgba(60,50,10,0.08)',
     motes: '#fff2a8', gardenerScarf: false, greenhouse: false,
-    weatherLabel: 'RAIN', weatherIcon: 'rain',
+    weatherLabel: 'SUNNY', weatherIcon: 'sun',
   },
   Autumn: {
     sky: ['#e8a85a', '#e89a6a', '#d98a7a', '#b87a9a', '#8a6a9a'],

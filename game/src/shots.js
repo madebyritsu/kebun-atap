@@ -59,9 +59,9 @@ export function applyShot(gameState, shotName) {
     setPlot(bedB, 1, 'strawberry', 0.6, false, false);
     setPlot(bedB, 2, 'strawberry', 0.05, false, false); // seed
     const bedC = bedById(gameState, 'C');
-    setPlot(bedC, 0, 'frostHerb', 0.85, true, false);
-    setPlot(bedC, 1, 'frostHerb', 0.7, true, false);
-    setPlot(bedC, 2, 'frostHerb', 0.4, true, false);
+    setPlot(bedC, 0, 'sweetBerry', 0.6, true, false);
+    setPlot(bedC, 1, 'sweetBerry', 0.7, true, false);
+    setPlot(bedC, 2, 'sweetBerry', 0.4, true, false);
     const bedD = bedById(gameState, 'D');
     setPlot(bedD, 0, 'flower', 0.9, false, false);
     setPlot(bedD, 1, 'flower', 0.6, false, false);
@@ -74,12 +74,12 @@ export function applyShot(gameState, shotName) {
   }
 
   if (shotName === 'summer') {
-    // Summer, Day 11 — rain. The barrel is full, the soil is dark and wet,
+    // Summer, Day 18 — sunny. The barrel is full, the soil is dark and wet,
     // the summer crops are lush and tall, the gardener waters Bed A.
     gameState.seasonIndex = 1;
-    gameState.day = 4;
+    gameState.day = 18;
     gameState.totalDays = 11;
-    gameState.weather = 'Rain';
+    gameState.weather = 'Sunny';
     gameState.coins = 184;
     gameState.water = 100;
     gameState.seeds = 9;
@@ -111,10 +111,10 @@ export function applyShot(gameState, shotName) {
   }
 
   if (shotName === 'autumn') {
-    // Autumn, Day 18 — golden hour. The gardener harvests a ripe pumpkin bed
+    // Autumn, Day 32 — golden hour. The gardener harvests a ripe pumpkin bed
     // while the floating harvest text is on screen.
     gameState.seasonIndex = 2;
-    gameState.day = 4;
+    gameState.day = 32;
     gameState.totalDays = 18;
     gameState.weather = 'Golden';
     gameState.coins = 246;
@@ -150,10 +150,10 @@ export function applyShot(gameState, shotName) {
     return;
   }
 
-  // winter — Winter, Day 25, cozy dusk. Snow, string lights, the gardener in a
+  // winter — Winter, Day 46, cozy dusk. Snow, string lights, the gardener in a
   // red scarf, and frost kale sheltered under glass cloches in the greenhouse bed.
   gameState.seasonIndex = 3;
-  gameState.day = 4;
+  gameState.day = 46;
   gameState.totalDays = 25;
   gameState.weather = 'Snow';
   gameState.coins = 312;
