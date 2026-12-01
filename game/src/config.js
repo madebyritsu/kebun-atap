@@ -87,9 +87,9 @@ export const BEDS = [
 // season (locked v5.8); only sky, light, weather and the plants change.
 export const SEASON_STYLE = {
   Spring: {
-    sky: ['#7ec8e8', '#a8d8e8', '#c8e8d8', '#e8f2d8', '#f2e8c8'],
-    sun: '#fff2c8', sunPos: [360, 20], cloud: '#ffffff', cloudAlpha: 0.85,
-    cityFar: '#5a6a8a', cityMid: '#6a7a92', cityAlpha: 0.35, midAlpha: 0.45,
+    sky: ['#8ad0d8', '#a8d8e8', '#c8e8d8', '#e8f2d8', '#f2e8c8'],
+    sun: '#fff2c8', sunPos: [360, 20], sunR: 7, sunGlow: 50, cloud: '#ffffff', cloudAlpha: 0.85,
+    cityFar: '#5a6a8a', cityMid: '#6a7a92', cityAlpha: 0.45, midAlpha: 0.58,
     haze: 'rgba(200,220,200,0.35)', mist: 'rgba(200,220,200,0.4)',
     rain: false, rainDrops: 0, snow: false, snowflakes: 0,
     deckTint: 0, soilWetTint: '#3a2a1e', vignette: 'rgba(40,60,30,0.10)',
@@ -97,10 +97,12 @@ export const SEASON_STYLE = {
     weatherLabel: 'SUNNY', weatherIcon: 'sun',
   },
   Summer: {
-    sky: ['#4ab8e8', '#6ac8f2', '#9adcf2', '#c8ecf8', '#f2e8a8'],
-    sun: '#fff8d8', sunPos: [420, 14], cloud: '#ffffff', cloudAlpha: 0.9,
-    cityFar: '#4a5a7a', cityMid: '#5a6a82', cityAlpha: 0.3, midAlpha: 0.4,
-    haze: 'rgba(220,230,200,0.3)', mist: 'rgba(220,230,200,0.35)',
+    // Hot midday: pale washed-out blue-white sky, a fierce sun with a wide
+    // warm glare, and a warm haze on the horizon — clearly hotter than Spring.
+    sky: ['#6ac8f2', '#9adcf8', '#c8ecf8', '#ffe8a8', '#ffd98a'],
+    sun: '#fffbe8', sunPos: [420, 14], sunR: 10, sunGlow: 78, cloud: '#ffffff', cloudAlpha: 0.55,
+    cityFar: '#4a5a7a', cityMid: '#5a6a82', cityAlpha: 0.42, midAlpha: 0.55,
+    haze: 'rgba(255,220,150,0.45)', mist: 'rgba(255,225,160,0.4)',
     rain: true, rainDrops: 46, snow: false, snowflakes: 0,
     deckTint: 0, soilWetTint: '#2e2118', vignette: 'rgba(60,50,10,0.08)',
     motes: '#fff2a8', gardenerScarf: false, greenhouse: false,
@@ -108,7 +110,7 @@ export const SEASON_STYLE = {
   },
   Autumn: {
     sky: ['#e8a85a', '#e89a6a', '#d98a7a', '#b87a9a', '#8a6a9a'],
-    sun: '#ffd98a', sunPos: [120, 24], cloud: '#d8a89a', cloudAlpha: 0.7,
+    sun: '#ffd98a', sunPos: [120, 24], sunR: 7, sunGlow: 50, cloud: '#d8a89a', cloudAlpha: 0.7,
     cityFar: '#6a4a5a', cityMid: '#7a5a62', cityAlpha: 0.4, midAlpha: 0.5,
     haze: 'rgba(230,180,140,0.35)', mist: 'rgba(230,180,140,0.4)',
     rain: false, rainDrops: 0, snow: false, snowflakes: 0,
@@ -118,7 +120,7 @@ export const SEASON_STYLE = {
   },
   Winter: {
     sky: ['#2e3a6a', '#4a5a8a', '#6a7aa8', '#8a94b8', '#a89ab8'],
-    sun: '#f7ead0', sunPos: [150, 16], cloud: '#c9c4d8', cloudAlpha: 0.7,
+    sun: '#f7ead0', sunPos: [150, 16], sunR: 7, sunGlow: 50, cloud: '#c9c4d8', cloudAlpha: 0.7,
     cityFar: '#2a2a48', cityMid: '#4a4a72', cityAlpha: 0.45, midAlpha: 0.5,
     haze: 'rgba(200,200,230,0.35)', mist: 'rgba(168,154,184,0.6)',
     rain: false, rainDrops: 0, snow: true, snowflakes: 40,

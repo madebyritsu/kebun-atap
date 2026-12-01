@@ -23,12 +23,12 @@ const PAL = {
   pants: '#6b5a4a', apron: '#c9a86a', apronShade: '#a8894f',
   hat: '#d9b96a', hatShade: '#b89a4a', hatBand: '#8a6a3a',
   boot: '#5a4636', scarf: '#c25a34', scarfHi: '#e8dcc0',
-  can: '#7a8a8a', canLight: '#9aa8a8', canDark: '#5a6868',
-  water: '#7fb8d9', waterHi: '#a8d8e8',
+  can: '#2e8a9a', canLight: '#5ec8d8', canDark: '#1e5a68',
+  water: '#7fb8d9', waterHi: '#b8e8f8',
   acBody: '#b8b8ae', acDark: '#8a8a80',
   barrel: '#8a6238', barrelBand: '#4a4a42',
   post: '#7a5a2e', rail: '#b0824a', railHi: '#d9b96a',
-  wire: '#5a4632', bulb: '#ffd98a', bulbGlow: 'rgba(255,200,120,0.40)',
+  wire: '#5a4632', bulb: '#ffd98a', bulbGlow: 'rgba(255,200,120,0.6)',
 };
 
 export function tileTop(i, j) {
@@ -76,15 +76,24 @@ function drawSky(o, style) {
   o.fillStyle = sky;
   o.fillRect(0, 0, 512, 288);
   const [sx, sy] = style.sunPos;
-  const glow = o.createRadialGradient(sx, sy, 3, sx, sy, 50);
-  glow.addColorStop(0, 'rgba(247,234,208,0.55)');
+  const glowR = style.sunGlow || 50;
+  const glow = o.createRadialGradient(sx, sy, 3, sx, sy, glowR);
+  glow.addColorStop(0, 'rgba(255,240,200,0.75)');
   glow.addColorStop(1, 'rgba(247,234,208,0)');
   o.fillStyle = glow;
-  o.fillRect(sx - 50, sy - 50, 100, 100);
+  o.fillRect(sx - glowR, sy - glowR, glowR * 2, glowR * 2);
   o.fillStyle = style.sun;
   o.beginPath();
-  o.arc(sx, sy, 7, 0, Math.PI * 2);
+  o.arc(sx, sy, style.sunR || 7, 0, Math.PI * 2);
   o.fill();
+  // Summer glare ring: a second, wider halo so the midday sun reads fierce.
+  if (style.sunGlow && style.sunGlow > 60) {
+    o.strokeStyle = 'rgba(255,250,220,0.5)';
+    o.lineWidth = 2;
+    o.beginPath();
+    o.arc(sx, sy, (style.sunR || 7) + 5, 0, Math.PI * 2);
+    o.stroke();
+  }
   cloud(o, 185, 30, 0.8, style.cloud, style.cloudAlpha);
   cloud(o, 335, 30, 0.7, style.cloud, style.cloudAlpha * 0.85);
 }
@@ -107,8 +116,8 @@ function drawCity(o, style) {
   o.beginPath(); o.moveTo(339, 16); o.lineTo(339, 6); o.stroke();
   o.globalAlpha = 1;
   for (const [bx, by] of [[52, 18], [339, 6], [474, 20]]) {
-    o.fillStyle = 'rgba(255,90,90,0.2)';
-    o.beginPath(); o.arc(bx, by, 3, 0, Math.PI * 2); o.fill();
+    o.fillStyle = 'rgba(255,90,90,0.35)';
+    o.beginPath(); o.arc(bx, by, 4, 0, Math.PI * 2); o.fill();
     o.fillStyle = '#ff5a5a';
     o.fillRect(bx - 1, by - 1, 2, 2);
   }
@@ -138,11 +147,11 @@ function drawCity(o, style) {
       for (let wx = bx + 4; wx < bx + bw - 3; wx += 7) {
         const r = rnd();
         if (r > 0.75) {
-          o.globalAlpha = 0.4;
+          o.globalAlpha = 0.55;
           o.fillStyle = '#ffb84a';
           o.fillRect(wx, wy, 2, 3);
         } else if (r > 0.6) {
-          o.globalAlpha = 0.35;
+          o.globalAlpha = 0.45;
           o.fillStyle = '#8a8ab0';
           o.fillRect(wx, wy, 2, 3);
         }
@@ -178,20 +187,31 @@ function drawNeighborPeaks(o, style) {
     o.moveTo(tx + 54, ty + 27); o.lineTo(tx, ty + 54); o.lineTo(tx, ty + 84); o.lineTo(tx + 54, ty + 57);
     o.closePath(); o.fill();
     if (style.snow) {
-      o.globalAlpha = 0.35;
+      o.globalAlpha = 0.55;
       o.strokeStyle = SNOW;
-      o.lineWidth = 2;
+      o.lineWidth = 3;
+      o.beginPath();
+      o.moveTo(tx, ty); o.lineTo(tx + 54, ty + 27);
+      o.moveTo(tx, ty); o.lineTo(tx - 54, ty + 27);
+      o.stroke();
+    } else {
+      // pale roof-edge highlight so the diamond reads as a roof, not a flat slab
+      o.globalAlpha = 0.5;
+      o.strokeStyle = '#c9b8d8';
+      o.lineWidth = 1;
       o.beginPath();
       o.moveTo(tx, ty); o.lineTo(tx + 54, ty + 27);
       o.moveTo(tx, ty); o.lineTo(tx - 54, ty + 27);
       o.stroke();
     }
-    o.globalAlpha = 0.5;
+    o.globalAlpha = 0.65;
     o.fillStyle = '#ffb84a';
     o.fillRect(tx - 2, ty + 38, 2, 2);
-    o.globalAlpha = 0.45;
+    o.fillRect(tx - 14, ty + 44, 2, 2);
+    o.globalAlpha = 0.55;
     o.fillStyle = '#a8b8d8';
     o.fillRect(tx + 2, ty + 48, 2, 2);
+    o.fillRect(tx + 12, ty + 42, 2, 2);
     o.globalAlpha = 1;
   }
   const mist = o.createLinearGradient(0, 180, 0, 288);
@@ -484,14 +504,16 @@ function drawParapet(o, style) {
         if (t === 0) o.moveTo(qx, qy); else o.lineTo(qx, qy);
       }
       o.stroke();
-      for (const t of [0.3, 0.55, 0.8]) {
+      for (const t of [0.25, 0.42, 0.6, 0.78]) {
         const qx = Math.round((1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * mx + t * t * x1);
         const qy = Math.round((1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * my + t * t * y1);
         if (lightsOn) {
           o.fillStyle = PAL.bulbGlow;
+          o.fillRect(qx - 5, qy - 5, 12, 12);
+          o.fillStyle = 'rgba(255,220,150,0.85)';
           o.fillRect(qx - 3, qy - 3, 8, 8);
         }
-        px(o, qx - 1, qy, 2, 2, lightsOn ? PAL.bulb : '#8a7a5a');
+        px(o, qx - 2, qy - 1, 3, 3, lightsOn ? PAL.bulb : '#8a7a5a');
       }
     }
   }
@@ -530,15 +552,18 @@ function drawCrop(o, cropId, stage, pcx, pcy, style, cloche) {
     return;
   }
   if (stage === 1) {
-    // Sprout: two small leaves poking out.
-    px(o, pcx - 3, pcy - 4, 3, 2, def.leaf[1]);
-    px(o, pcx + 1, pcy - 4, 3, 2, def.leaf[2]);
+    // Sprout: taller, brighter — two upright leaves + a stem, clearly alive.
+    px(o, pcx - 1, pcy - 7, 2, 7, '#5a7d4a');
+    px(o, pcx - 4, pcy - 8, 4, 3, def.leaf[3] || def.leaf[1]);
+    px(o, pcx + 1, pcy - 8, 4, 3, def.leaf[2]);
+    px(o, pcx - 3, pcy - 5, 3, 2, def.leaf[3] || def.leaf[2]);
+    px(o, pcx + 1, pcy - 5, 3, 2, def.leaf[1]);
     px(o, pcx, pcy - 2, 2, 3, '#5a7d4a');
     return;
   }
   if (cropId === 'tomato' || cropId === 'sunflower') {
     if (stage === 2) {
-      leafCluster(o, pcx, pcy - 4, 8, def.leaf, 18);
+      leafCluster(o, pcx, pcy - 4, 11, def.leaf, 26);
       if (cropId === 'sunflower') {
         // small sunflower head: four yellow petals around a brown centre
         px(o, pcx - 1, pcy - 18, 2, 2, '#f2d06a');
@@ -551,11 +576,11 @@ function drawCrop(o, cropId, stage, pcx, pcy, style, cloche) {
       if (cropId === 'tomato') {
         px(o, pcx - 1, pcy - 16, 2, 16, PAL.post);
         px(o, pcx - 4, pcy - 14, 8, 2, PAL.post);
-        leafCluster(o, pcx, pcy - 8, 10, def.leaf, 22);
+        leafCluster(o, pcx, pcy - 8, 13, def.leaf, 30);
       } else {
         // tall sunflower: stem, leaves, then a big petalled head
         px(o, pcx - 1, pcy - 18, 2, 18, '#5a7d4a');
-        leafCluster(o, pcx, pcy - 2, 8, def.leaf, 16);
+        leafCluster(o, pcx, pcy - 2, 11, def.leaf, 24);
         const hx = pcx, hy = pcy - 22;
         for (const [dx, dy] of [[0, -6], [0, 6], [-6, 0], [6, 0], [-4, -4], [4, -4], [-4, 4], [4, 4]]) {
           px(o, hx + dx - 1, hy + dy - 1, 3, 3, '#f2d06a');
@@ -574,26 +599,26 @@ function drawCrop(o, cropId, stage, pcx, pcy, style, cloche) {
   }
   if (cropId === 'pumpkin') {
     if (stage === 2) {
-      leafCluster(o, pcx, pcy, 9, def.leaf, 18);
+      leafCluster(o, pcx, pcy, 12, def.leaf, 26);
       // small green pumpkin starting to turn orange
       px(o, pcx - 3, pcy - 2, 6, 4, '#c98a3a');
       px(o, pcx - 1, pcy - 4, 2, 3, '#5a7d4a');
     } else {
       // ripe pumpkin: ridged orange body, pale highlight, green stem
-      leafCluster(o, pcx, pcy, 10, def.leaf, 20);
-      px(o, pcx - 6, pcy - 1, 12, 7, '#a34d1e');
-      px(o, pcx - 5, pcy, 10, 5, '#d97a2a');
+      leafCluster(o, pcx, pcy, 13, def.leaf, 28);
+      px(o, pcx - 7, pcy - 1, 14, 8, '#a34d1e');
+      px(o, pcx - 6, pcy, 12, 6, '#d97a2a');
       px(o, pcx - 3, pcy, 4, 2, '#f2a85a');
-      px(o, pcx - 2, pcy, 1, 5, '#b85c1e');
-      px(o, pcx + 2, pcy, 1, 5, '#b85c1e');
+      px(o, pcx - 2, pcy, 1, 6, '#b85c1e');
+      px(o, pcx + 2, pcy, 1, 6, '#b85c1e');
       px(o, pcx - 1, pcy - 4, 2, 4, '#5a7d4a');
-      px(o, pcx + 7, pcy - 8, 2, 2, '#ffffff');
+      px(o, pcx + 8, pcy - 8, 2, 2, '#ffffff');
     }
     return;
   }
   // strawberry, frost kale, frost herb, marigold: leafy clusters
-  const radius = stage === 2 ? 8 : 11;
-  leafCluster(o, pcx, pcy, radius, def.leaf, stage === 2 ? 18 : 24);
+  const radius = stage === 2 ? 11 : 15;
+  leafCluster(o, pcx, pcy, radius, def.leaf, stage === 2 ? 26 : 36);
   if (stage === 2) {
     if (cropId === 'flower') {
       px(o, pcx - 6, pcy - 4, 3, 3, '#f2d06a');
@@ -748,27 +773,37 @@ function drawGardener(o, gameState, style) {
     px(o, FX + 5, FY - 18, 4, 8, PAL.scarf);
     px(o, FX + 5, FY - 11, 4, 2, PAL.scarfHi);
   }
-  // watering can in the outstretched hand
-  px(o, FX - 22, FY - 21, 8, 6, PAL.can);
-  px(o, FX - 22, FY - 21, 8, 2, PAL.canLight);
-  px(o, FX - 22, FY - 17, 8, 2, PAL.canDark);
-  px(o, FX - 24, FY - 20, 2, 4, PAL.canDark);
-  px(o, FX - 24, FY - 22, 2, 2, PAL.can);
-  px(o, FX - 26, FY - 23, 2, 2, PAL.can);
+  // watering can in the outstretched hand — big, bright teal, held out to the side
+  px(o, FX - 30, FY - 23, 13, 9, PAL.can);
+  px(o, FX - 30, FY - 23, 13, 3, PAL.canLight);
+  px(o, FX - 30, FY - 16, 13, 2, PAL.canDark);
+  px(o, FX - 29, FY - 22, 3, 2, '#b8e8f8');
+  px(o, FX - 32, FY - 22, 2, 5, PAL.canDark);
+  px(o, FX - 34, FY - 21, 2, 3, PAL.can);
+  px(o, FX - 36, FY - 20, 2, 2, PAL.canLight);
+  // spout pointing down-left toward the bed, with a rose head
+  px(o, FX - 33, FY - 19, 3, 2, PAL.can);
+  px(o, FX - 35, FY - 17, 3, 2, PAL.canDark);
+  px(o, FX - 36, FY - 15, 3, 2, PAL.canLight);
   // water arc landing on the bed, only while watering
   if (gameState.gardenerAction === 'water') {
-    const drops = [[-28, -22], [-30, -20], [-32, -18], [-34, -16], [-35, -13], [-35, -10]];
-    for (const [dx, dy] of drops) px(o, FX + dx, FY + dy, 3, 3, PAL.waterHi);
-    px(o, FX - 29, FY - 21, 2, 2, '#ffffff');
-    px(o, FX - 33, FY - 17, 2, 2, '#ffffff');
+    const drops = [[-38, -14], [-40, -11], [-42, -8], [-44, -5], [-45, -2], [-46, 1]];
+    for (const [dx, dy] of drops) {
+      px(o, FX + dx, FY + dy, 3, 3, PAL.waterHi);
+      px(o, FX + dx + 1, FY + dy, 1, 1, '#ffffff');
+    }
+    px(o, FX - 39, FY - 12, 2, 2, '#ffffff');
+    px(o, FX - 43, FY - 6, 2, 2, '#ffffff');
+    px(o, FX - 45, FY - 3, 2, 2, '#b8e8f8');
     // splash pixels on the bed's soil
     const [btx, bty] = tileTop(bed.i0, bed.j0);
     const splashX = btx - 6, splashY = Math.round((bty + tileTop(bed.i0 + bed.w, bed.j0 + bed.h)[1]) / 2);
-    px(o, splashX, splashY, 3, 3, PAL.waterHi);
-    px(o, splashX + 5, splashY + 2, 3, 3, PAL.water);
-    px(o, splashX + 2, splashY + 4, 3, 3, PAL.waterHi);
-    px(o, splashX - 2, splashY + 3, 2, 2, '#ffffff');
-    px(o, splashX + 6, splashY + 5, 2, 2, '#ffffff');
+    px(o, splashX - 2, splashY, 4, 3, PAL.waterHi);
+    px(o, splashX + 4, splashY + 2, 4, 3, PAL.water);
+    px(o, splashX + 1, splashY + 4, 4, 3, PAL.waterHi);
+    px(o, splashX - 3, splashY + 3, 3, 3, '#ffffff');
+    px(o, splashX + 7, splashY + 5, 3, 3, '#ffffff');
+    px(o, splashX + 2, splashY + 1, 2, 2, '#ffffff');
   }
   o.restore();
 }

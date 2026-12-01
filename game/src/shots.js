@@ -69,6 +69,7 @@ export function applyShot(gameState, shotName) {
     const bedE = bedById(gameState, 'E');
     setPlot(bedE, 0, 'frostKale', 0.7, false, false);
     setPlot(bedE, 1, 'frostKale', 0.5, false, true);
+    setPlot(bedE, 2, 'flower', 0.45, false, false);
     return;
   }
 
@@ -105,6 +106,7 @@ export function applyShot(gameState, shotName) {
     const bedE = bedById(gameState, 'E');
     setPlot(bedE, 0, 'tomato', 0.6, true, false);
     setPlot(bedE, 1, 'tomato', 0.55, true, false);
+    setPlot(bedE, 2, 'sunflower', 0.5, true, false);
     return;
   }
 
@@ -143,6 +145,7 @@ export function applyShot(gameState, shotName) {
     const bedE = bedById(gameState, 'E');
     setPlot(bedE, 0, 'pumpkin', 0.75, false, false);
     setPlot(bedE, 1, 'flower', 0.7, false, false);
+    setPlot(bedE, 2, 'pumpkin', 0.6, false, false);
     gameState.floaters = [{ text: '+3 Pumpkin  +$36', x: 620, y: 235, timer: 90 }];
     return;
   }
@@ -179,6 +182,7 @@ export function applyShot(gameState, shotName) {
   const bedE = bedById(gameState, 'E');
   setPlot(bedE, 0, 'frostKale', 0.85, false, true);
   setPlot(bedE, 1, 'frostKale', 0.7, false, true);
+  setPlot(bedE, 2, 'frostHerb', 0.6, false, false);
 }
 
 export function shotFromUrl() {
