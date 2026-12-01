@@ -1,0 +1,939 @@
+// Kebun Atap — the rooftop world, drawn on a 512x288 offscreen canvas and upscaled 2x.
+// Adapted from visual benchmark v5.8 (locked): the same iso island, plaster slab,
+// layered iso city and string lights; only the sky, weather and plants change
+// with the season. Every draw call here runs with the seeded RNG reset, so the
+// same state always paints the same pixels.
+import { OX, OY, HW, HH, TW, TH, GRID, SEASON_STYLE, CROPS } from './config.js';
+import { rnd, pick, shade } from './random.js';
+import { stageOf } from './state.js';
+
+const SHADOW = 'rgba(30,22,55,0.28)';
+const SNOW = '#e8eef7';
+const SNOW_SH = '#c9d4e8';
+
+const PAL = {
+  deck: ['#a8763e', '#b0824a', '#96682f', '#ab7d46'],
+  deckLine: 'rgba(90,60,25,0.35)',
+  terra: ['#b5654a', '#a85a40', '#bd7050'],
+  terraIn: '#d98a5a', terraDot: '#8f452c',
+  bedWoodL: '#8a6238', bedWoodR: '#6e4a28',
+  soilDry: '#5a4632', soilWet: '#3a2a1e',
+  skin: '#e8b88a', skinShade: '#c98f5e',
+  shirt: '#5a7d8a', shirtShade: '#42606c',
+  pants: '#6b5a4a', apron: '#c9a86a', apronShade: '#a8894f',
+  hat: '#d9b96a', hatShade: '#b89a4a', hatBand: '#8a6a3a',
+  boot: '#5a4636', scarf: '#c25a34', scarfHi: '#e8dcc0',
+  can: '#7a8a8a', canLight: '#9aa8a8', canDark: '#5a6868',
+  water: '#7fb8d9', waterHi: '#a8d8e8',
+  acBody: '#b8b8ae', acDark: '#8a8a80',
+  barrel: '#8a6238', barrelBand: '#4a4a42',
+  post: '#7a5a2e', rail: '#b0824a', railHi: '#d9b96a',
+  wire: '#5a4632', bulb: '#ffd98a', bulbGlow: 'rgba(255,200,120,0.40)',
+};
+
+export function tileTop(i, j) {
+  return [OX + (i - j) * HW, OY + (i + j) * HH];
+}
+
+function diaPath(o, cx, cy) {
+  o.beginPath();
+  o.moveTo(cx, cy);
+  o.lineTo(cx + HW, cy + HH);
+  o.lineTo(cx, cy + TH);
+  o.lineTo(cx - HW, cy + HH);
+  o.closePath();
+}
+
+function px(o, x, y, w, h, col) {
+  o.fillStyle = col;
+  o.fillRect(Math.round(x), Math.round(y), w, h);
+}
+
+function cloud(o, x, y, s, col, alpha) {
+  o.save();
+  o.globalAlpha = alpha;
+  o.fillStyle = col;
+  o.fillRect(x, y, 42 * s, 7 * s);
+  o.fillRect(x + 12 * s, y - 6 * s, 34 * s, 7 * s);
+  o.fillRect(x + 28 * s, y + 2 * s, 30 * s, 6 * s);
+  o.fillRect(x + 6 * s, y + 5 * s, 52 * s, 4 * s);
+  o.restore();
+}
+
+const FAR_BUILDINGS = [[8, 28, 26, 50], [42, 18, 20, 60], [70, 36, 24, 42], [100, 24, 18, 54],
+  [180, 30, 22, 48], [210, 20, 16, 58], [240, 34, 20, 44], [290, 26, 24, 52],
+  [330, 16, 18, 62], [360, 32, 22, 46], [430, 30, 24, 48], [465, 20, 18, 58], [490, 38, 22, 40]];
+const MID_BUILDINGS = [[0, 60, 16, 20], [18, 54, 22, 26], [48, 46, 16, 34], [72, 58, 26, 22], [104, 48, 18, 32],
+  [330, 50, 20, 30], [358, 58, 24, 22], [392, 44, 16, 36], [418, 56, 26, 24], [452, 50, 20, 30], [478, 58, 20, 22]];
+
+function drawSky(o, style) {
+  const sky = o.createLinearGradient(0, 0, 0, 288);
+  sky.addColorStop(0, style.sky[0]);
+  sky.addColorStop(0.35, style.sky[1]);
+  sky.addColorStop(0.6, style.sky[2]);
+  sky.addColorStop(0.8, style.sky[3]);
+  sky.addColorStop(1, style.sky[4]);
+  o.fillStyle = sky;
+  o.fillRect(0, 0, 512, 288);
+  const [sx, sy] = style.sunPos;
+  const glow = o.createRadialGradient(sx, sy, 3, sx, sy, 50);
+  glow.addColorStop(0, 'rgba(247,234,208,0.55)');
+  glow.addColorStop(1, 'rgba(247,234,208,0)');
+  o.fillStyle = glow;
+  o.fillRect(sx - 50, sy - 50, 100, 100);
+  o.fillStyle = style.sun;
+  o.beginPath();
+  o.arc(sx, sy, 7, 0, Math.PI * 2);
+  o.fill();
+  cloud(o, 185, 30, 0.8, style.cloud, style.cloudAlpha);
+  cloud(o, 335, 30, 0.7, style.cloud, style.cloudAlpha * 0.85);
+}
+
+function drawCity(o, style) {
+  // Far layer: distant skyscrapers, one leaning tower, a water tank, antennas.
+  o.fillStyle = style.cityFar;
+  o.globalAlpha = style.cityAlpha;
+  for (const [bx, by, bw, bh] of FAR_BUILDINGS) o.fillRect(bx, by, bw, bh);
+  o.beginPath();
+  o.moveTo(403, 22); o.lineTo(423, 22); o.lineTo(420, 78); o.lineTo(400, 78);
+  o.closePath(); o.fill();
+  o.fillRect(298, 18, 8, 6);
+  o.beginPath(); o.moveTo(297, 18); o.lineTo(302, 14); o.lineTo(307, 18); o.closePath(); o.fill();
+  o.fillRect(299, 24, 1, 2);
+  o.fillRect(304, 24, 1, 2);
+  o.strokeStyle = style.cityFar;
+  o.lineWidth = 1;
+  o.beginPath(); o.moveTo(191, 30); o.lineTo(191, 18); o.stroke();
+  o.beginPath(); o.moveTo(339, 16); o.lineTo(339, 6); o.stroke();
+  o.globalAlpha = 1;
+  for (const [bx, by] of [[52, 18], [339, 6], [474, 20]]) {
+    o.fillStyle = 'rgba(255,90,90,0.2)';
+    o.beginPath(); o.arc(bx, by, 3, 0, Math.PI * 2); o.fill();
+    o.fillStyle = '#ff5a5a';
+    o.fillRect(bx - 1, by - 1, 2, 2);
+  }
+  // Middle layer: neighbouring apartments with snow roofs and chimneys.
+  o.fillStyle = style.cityMid;
+  o.globalAlpha = style.midAlpha;
+  for (const [bx, by, bw, bh] of MID_BUILDINGS) o.fillRect(bx, by, bw, 80 - by);
+  if (style.snow) {
+    o.globalAlpha = 0.5;
+    o.fillStyle = SNOW;
+    for (const [bx, by, bw] of MID_BUILDINGS) o.fillRect(bx, by, bw, 2);
+  }
+  o.globalAlpha = style.midAlpha * 0.9;
+  o.fillStyle = style.cityMid;
+  o.fillRect(56, 41, 3, 5);
+  o.fillRect(400, 39, 3, 5);
+  o.fillRect(112, 43, 3, 5);
+  if (style.snow) {
+    o.globalAlpha = 0.5;
+    o.fillStyle = SNOW;
+    o.fillRect(56, 40, 3, 1);
+    o.fillRect(400, 38, 3, 1);
+    o.fillRect(112, 42, 3, 1);
+  }
+  for (const [bx, by, bw] of MID_BUILDINGS) {
+    for (let wy = by + 5; wy < 76; wy += 8) {
+      for (let wx = bx + 4; wx < bx + bw - 3; wx += 7) {
+        const r = rnd();
+        if (r > 0.75) {
+          o.globalAlpha = 0.4;
+          o.fillStyle = '#ffb84a';
+          o.fillRect(wx, wy, 2, 3);
+        } else if (r > 0.6) {
+          o.globalAlpha = 0.35;
+          o.fillStyle = '#8a8ab0';
+          o.fillRect(wx, wy, 2, 3);
+        }
+      }
+    }
+  }
+  o.globalAlpha = 1;
+  const haze = o.createLinearGradient(0, 58, 0, 104);
+  haze.addColorStop(0, 'rgba(200,200,230,0)');
+  haze.addColorStop(0.5, style.haze);
+  haze.addColorStop(1, 'rgba(200,200,230,0)');
+  o.fillStyle = haze;
+  o.fillRect(0, 58, 512, 46);
+}
+
+function drawNeighborPeaks(o, style) {
+  // Two lower neighbouring rooftops peeking in at the extreme bottom corners,
+  // drawn in the same 2:1 iso projection. The centre behind the dock stays mist.
+  const roof = style.snow ? '#8a7a9a' : '#7a6a82';
+  const faceL = style.snow ? '#7a6a8e' : '#6a5a72';
+  const faceR = style.snow ? '#6a5a7e' : '#5a4a62';
+  for (const [tx, ty] of [[10, 230], [500, 225]]) {
+    o.fillStyle = roof;
+    o.beginPath();
+    o.moveTo(tx, ty); o.lineTo(tx + 54, ty + 27); o.lineTo(tx, ty + 54); o.lineTo(tx - 54, ty + 27);
+    o.closePath(); o.fill();
+    o.fillStyle = faceL;
+    o.beginPath();
+    o.moveTo(tx - 54, ty + 27); o.lineTo(tx, ty + 54); o.lineTo(tx, ty + 84); o.lineTo(tx - 54, ty + 57);
+    o.closePath(); o.fill();
+    o.fillStyle = faceR;
+    o.beginPath();
+    o.moveTo(tx + 54, ty + 27); o.lineTo(tx, ty + 54); o.lineTo(tx, ty + 84); o.lineTo(tx + 54, ty + 57);
+    o.closePath(); o.fill();
+    if (style.snow) {
+      o.globalAlpha = 0.35;
+      o.strokeStyle = SNOW;
+      o.lineWidth = 2;
+      o.beginPath();
+      o.moveTo(tx, ty); o.lineTo(tx + 54, ty + 27);
+      o.moveTo(tx, ty); o.lineTo(tx - 54, ty + 27);
+      o.stroke();
+    }
+    o.globalAlpha = 0.5;
+    o.fillStyle = '#ffb84a';
+    o.fillRect(tx - 2, ty + 38, 2, 2);
+    o.globalAlpha = 0.45;
+    o.fillStyle = '#a8b8d8';
+    o.fillRect(tx + 2, ty + 48, 2, 2);
+    o.globalAlpha = 1;
+  }
+  const mist = o.createLinearGradient(0, 180, 0, 288);
+  mist.addColorStop(0, 'rgba(168,154,184,0)');
+  mist.addColorStop(1, style.mist);
+  o.fillStyle = mist;
+  o.fillRect(0, 180, 512, 108);
+}
+
+function drawWeather(o, style) {
+  if (style.snow) {
+    for (let k = 0; k < style.snowflakes; k++) {
+      const x = 10 + rnd() * 492;
+      const y = rnd() * 240;
+      o.globalAlpha = 0.4 + rnd() * 0.5;
+      o.fillStyle = '#ffffff';
+      const s = rnd() > 0.7 ? 2 : 1;
+      o.fillRect(Math.round(x), Math.round(y), s, s);
+    }
+    o.globalAlpha = 1;
+  }
+  if (style.rain) {
+    o.strokeStyle = 'rgba(120,160,200,0.7)';
+    o.lineWidth = 1;
+    o.beginPath();
+    for (let k = 0; k < 60; k++) {
+      const x = rnd() * 512;
+      const y = rnd() * 220;
+      o.moveTo(x, y);
+      o.lineTo(x - 3, y + 12);
+    }
+    o.stroke();
+    // ripples on the wet deck
+    o.strokeStyle = 'rgba(200,225,245,0.5)';
+    for (let k = 0; k < 8; k++) {
+      const x = 60 + rnd() * 392;
+      const y = 60 + rnd() * 160;
+      o.beginPath();
+      o.ellipse(x, y, 4 + rnd() * 3, 1.5, 0, 0, Math.PI * 2);
+      o.stroke();
+    }
+  }
+}
+
+// ---- slab: clean plaster apartment facade (v5.5), top edge flush with the deck ----
+function drawSlab(o, style) {
+  // left face: warm sandstone (lit side)
+  o.save();
+  o.beginPath();
+  o.moveTo(94, 101); o.lineTo(256, 182); o.lineTo(256, 226); o.lineTo(94, 145);
+  o.closePath(); o.clip();
+  o.fillStyle = '#b8a88a';
+  o.fillRect(94, 101, 162, 125);
+  const gradL = o.createLinearGradient(0, 101, 0, 226);
+  gradL.addColorStop(0, 'rgba(255,255,255,0.06)');
+  gradL.addColorStop(1, 'rgba(0,0,0,0.07)');
+  o.fillStyle = gradL;
+  o.fillRect(94, 101, 162, 125);
+  o.strokeStyle = 'rgba(90,70,50,0.07)';
+  o.lineWidth = 1;
+  o.beginPath(); o.moveTo(94, 113); o.lineTo(256, 194); o.stroke();
+  o.beginPath(); o.moveTo(94, 133); o.lineTo(256, 214); o.stroke();
+  o.restore();
+  // right face: cool taupe/slate (shadow side, clearly darker)
+  o.save();
+  o.beginPath();
+  o.moveTo(418, 101); o.lineTo(256, 182); o.lineTo(256, 226); o.lineTo(418, 145);
+  o.closePath(); o.clip();
+  o.fillStyle = '#6e6a72';
+  o.fillRect(256, 101, 162, 125);
+  const gradR = o.createLinearGradient(0, 101, 0, 226);
+  gradR.addColorStop(0, 'rgba(255,255,255,0.05)');
+  gradR.addColorStop(1, 'rgba(0,0,0,0.09)');
+  o.fillStyle = gradR;
+  o.fillRect(256, 101, 162, 125);
+  o.strokeStyle = 'rgba(30,30,40,0.08)';
+  o.lineWidth = 1;
+  o.beginPath(); o.moveTo(418, 113); o.lineTo(256, 194); o.stroke();
+  o.beginPath(); o.moveTo(418, 133); o.lineTo(256, 214); o.stroke();
+  o.restore();
+  // outer corner pillars (subtle vertical trim)
+  o.save();
+  o.beginPath();
+  o.moveTo(94, 101); o.lineTo(256, 182); o.lineTo(256, 226); o.lineTo(94, 145);
+  o.closePath(); o.clip();
+  o.fillStyle = '#b0a08a';
+  o.fillRect(93, 100, 6, 126);
+  o.restore();
+  o.save();
+  o.beginPath();
+  o.moveTo(418, 101); o.lineTo(256, 182); o.lineTo(256, 226); o.lineTo(418, 145);
+  o.closePath(); o.clip();
+  o.fillStyle = '#7a767e';
+  o.fillRect(413, 100, 6, 126);
+  o.restore();
+  // crisp corner bevel where the two faces meet
+  o.strokeStyle = 'rgba(232,220,192,0.8)';
+  o.lineWidth = 1;
+  o.beginPath(); o.moveTo(256, 188); o.lineTo(256, 222); o.stroke();
+  // cornice: thick stone-gray trim right below the deck edge
+  o.fillStyle = '#8a8a86';
+  o.beginPath(); o.moveTo(94, 101); o.lineTo(256, 182); o.lineTo(256, 188); o.lineTo(94, 107); o.closePath(); o.fill();
+  o.fillStyle = '#7a7a76';
+  o.beginPath(); o.moveTo(418, 101); o.lineTo(256, 182); o.lineTo(256, 188); o.lineTo(418, 107); o.closePath(); o.fill();
+  o.strokeStyle = '#b8b8b0'; o.lineWidth = 1;
+  o.beginPath(); o.moveTo(94, 101); o.lineTo(256, 182); o.stroke();
+  o.beginPath(); o.moveTo(418, 101); o.lineTo(256, 182); o.stroke();
+  o.strokeStyle = '#5a5a56';
+  o.beginPath(); o.moveTo(94, 107); o.lineTo(256, 188); o.stroke();
+  o.beginPath(); o.moveTo(418, 107); o.lineTo(256, 188); o.stroke();
+  // floor band: thin subtle separator (2px)
+  o.fillStyle = '#a89a7e';
+  o.beginPath(); o.moveTo(94, 123); o.lineTo(256, 204); o.lineTo(256, 206); o.lineTo(94, 125); o.closePath(); o.fill();
+  o.fillStyle = '#5e5e66';
+  o.beginPath(); o.moveTo(418, 123); o.lineTo(256, 204); o.lineTo(256, 206); o.lineTo(418, 125); o.closePath(); o.fill();
+  o.strokeStyle = '#c9b89a'; o.lineWidth = 1;
+  o.beginPath(); o.moveTo(94, 123); o.lineTo(256, 204); o.stroke();
+  o.strokeStyle = '#7a7a82';
+  o.beginPath(); o.moveTo(418, 123); o.lineTo(256, 204); o.stroke();
+  // concrete plinth at the base
+  o.fillStyle = '#a89a7e';
+  o.beginPath(); o.moveTo(94, 141); o.lineTo(256, 222); o.lineTo(256, 226); o.lineTo(94, 145); o.closePath(); o.fill();
+  o.fillStyle = '#5e5e66';
+  o.beginPath(); o.moveTo(418, 141); o.lineTo(256, 222); o.lineTo(256, 226); o.lineTo(418, 145); o.closePath(); o.fill();
+  // apartment windows, 3 columns x 2 floors per side; lit ones glow warm.
+  // Day seasons light few windows; dusk seasons light most of them.
+  const litPattern = style.snow || style.weatherLabel === 'GOLDEN'
+    ? [true, true, true, true, true, false, true, true, false, true, false, false]
+    : [true, false, true, false, true, false, false, true, false, false, false, false];
+  const slots = [
+    [126, 125, 1], [175, 149, 1], [223, 173, 1], [126, 144, 1], [175, 168, 1], [223, 192, 1],
+    [385, 127, -1], [337, 151, -1], [288, 176, -1], [385, 145, -1], [337, 169, -1], [288, 194, -1],
+  ];
+  slots.forEach(([wx, wy, dir], idx) => apartmentWindow(o, wx, wy, dir, litPattern[idx]));
+  // single thin drainpipe at the extreme right edge
+  o.fillStyle = '#2a2a2e';
+  o.fillRect(410, 111, 2, 37);
+  o.fillStyle = '#4a4a4e';
+  o.fillRect(410, 111, 1, 37);
+}
+
+function apartmentWindow(o, wpx, wpy, dir, lit) {
+  const w = 9, h = 7, s = dir * w * 0.5;
+  o.fillStyle = '#3a2e28';
+  o.beginPath();
+  o.moveTo(wpx - 1, wpy - 1);
+  o.lineTo(wpx + w + 1, wpy + s + 1);
+  o.lineTo(wpx + w + 1, wpy + s + h + 1);
+  o.lineTo(wpx - 1, wpy + h + 1);
+  o.closePath(); o.fill();
+  if (lit) {
+    const g = o.createLinearGradient(0, wpy - 4, 0, wpy + h + 5);
+    g.addColorStop(0, '#ffd97a');
+    g.addColorStop(1, '#f0a040');
+    o.fillStyle = g;
+  } else {
+    o.fillStyle = '#2a3a4a';
+  }
+  o.beginPath();
+  o.moveTo(wpx, wpy);
+  o.lineTo(wpx + w, wpy + s);
+  o.lineTo(wpx + w, wpy + s + h);
+  o.lineTo(wpx, wpy + h);
+  o.closePath(); o.fill();
+  if (!lit) {
+    o.strokeStyle = 'rgba(120,140,170,0.5)';
+    o.lineWidth = 1;
+    o.beginPath();
+    o.moveTo(wpx, wpy);
+    o.lineTo(wpx + w, wpy + s);
+    o.stroke();
+  }
+  o.strokeStyle = '#3a2e28';
+  o.lineWidth = 1;
+  o.beginPath();
+  o.moveTo(wpx, wpy + h / 2);
+  o.lineTo(wpx + w, wpy + s + h / 2);
+  o.stroke();
+  o.fillStyle = '#c9b8a0';
+  o.beginPath();
+  o.moveTo(wpx - 1, wpy + h + 2);
+  o.lineTo(wpx + w + 1, wpy + s + h + 2);
+  o.lineTo(wpx + w + 1, wpy + s + h + 3);
+  o.lineTo(wpx - 1, wpy + h + 3);
+  o.closePath(); o.fill();
+}
+
+// ---- deck tiles (9x9, back to front) ----
+function drawDeck(o, style) {
+  const tiles = [];
+  for (let i = 0; i < GRID; i++) for (let j = 0; j < GRID; j++) tiles.push([i, j]);
+  tiles.sort((a, b) => (a[0] + a[1]) - (b[0] + b[1]));
+  for (const [i, j] of tiles) {
+    const [cx, cy] = tileTop(i, j);
+    const border = (i === 0 || i === GRID - 1 || j === 0 || j === GRID - 1);
+    if (border) {
+      const base = pick(PAL.terra);
+      o.fillStyle = base;
+      diaPath(o, cx, cy); o.fill();
+      o.fillStyle = PAL.terraIn;
+      o.globalAlpha = 0.55;
+      o.beginPath();
+      o.moveTo(cx, cy + 5); o.lineTo(cx + 10, cy + 10);
+      o.lineTo(cx, cy + 15); o.lineTo(cx - 10, cy + 10);
+      o.closePath(); o.fill();
+      o.globalAlpha = 1;
+      o.fillStyle = PAL.terraDot;
+      o.fillRect(cx - 1, cy + 9, 2, 2);
+    } else {
+      const base = pick(PAL.deck);
+      o.fillStyle = base;
+      diaPath(o, cx, cy); o.fill();
+      o.strokeStyle = PAL.deckLine;
+      o.lineWidth = 1;
+      o.beginPath(); o.moveTo(cx - 7, cy + 3); o.lineTo(cx + 13, cy + 13); o.stroke();
+      o.beginPath(); o.moveTo(cx - 13, cy + 7); o.lineTo(cx + 7, cy + 17); o.stroke();
+      o.fillStyle = 'rgba(70,45,20,0.4)';
+      o.fillRect(cx + 4, cy + 8, 2, 2);
+    }
+    if (border && style.snow && (i + j) % 4 === 0) {
+      // organic snow mounds on some border tiles (varied blobs, never repeated)
+      const blobs = 3 + Math.floor(rnd() * 3);
+      for (let m = 0; m < blobs; m++) {
+        const mx = cx - 9 + rnd() * 18;
+        const my = cy + 3 + rnd() * 9;
+        const mw = 3 + rnd() * 5;
+        const mh = 2 + rnd() * 3;
+        o.globalAlpha = 0.7 + rnd() * 0.25;
+        o.fillStyle = pick([SNOW, '#ffffff', SNOW_SH]);
+        o.fillRect(Math.round(mx), Math.round(my), Math.round(mw), Math.round(mh));
+      }
+      o.globalAlpha = 1;
+    }
+    if (border && style.weatherLabel === 'GOLDEN' && (i + j) % 3 === 0) {
+      // fallen autumn leaves resting on the terrace edge
+      for (let m = 0; m < 3; m++) {
+        px(o, cx - 8 + rnd() * 16, cy + 4 + rnd() * 10, 2, 2, pick(['#d97a2a', '#c25a34', '#f2d06a']));
+      }
+    }
+    if (!border && style.weatherLabel === 'SUNNY' && (i + j) % 5 === 0) {
+      // tiny spring daisies sprouting between the deck boards
+      px(o, cx - 2, cy + 8, 2, 2, '#ffffff');
+      px(o, cx - 1, cy + 7, 1, 1, '#f2d06a');
+    }
+  }
+}
+
+// ---- parapet on the two back edges + string lights ----
+function drawParapet(o, style) {
+  const lightsOn = style.snow || style.weatherLabel === 'GOLDEN';
+  function parapetEdge(ax, ay, bx, by) {
+    o.fillStyle = '#7a6a5a';
+    o.beginPath();
+    o.moveTo(ax, ay - 7); o.lineTo(bx, by - 7); o.lineTo(bx, by); o.lineTo(ax, ay);
+    o.closePath(); o.fill();
+    o.fillStyle = '#a8a8a0';
+    o.beginPath();
+    o.moveTo(ax, ay - 7); o.lineTo(bx, by - 7); o.lineTo(bx, by - 5); o.lineTo(ax, ay - 5);
+    o.closePath(); o.fill();
+    if (style.snow) {
+      o.fillStyle = SNOW;
+      o.beginPath();
+      o.moveTo(ax, ay - 8); o.lineTo(bx, by - 8); o.lineTo(bx, by - 7); o.lineTo(ax, ay - 7);
+      o.closePath(); o.fill();
+    }
+    o.strokeStyle = 'rgba(60,45,35,0.5)';
+    o.lineWidth = 1;
+    o.beginPath(); o.moveTo(ax, ay - 1); o.lineTo(bx, by - 1); o.stroke();
+  }
+  parapetEdge(256, 20, 94, 101);
+  parapetEdge(256, 20, 418, 101);
+  function post(x, y) {
+    px(o, x - 1, y - 8, 2, 5, PAL.post);
+    px(o, x - 2, y - 9, 4, 2, shade(PAL.post, 20));
+    if (style.snow) px(o, x - 1, y - 10, 2, 1, SNOW);
+    return [x, y - 8];
+  }
+  const topsA = [post(256, 20), ...[[224, 36], [191, 52], [159, 69], [126, 85]].map(([x, y]) => post(x, y))];
+  const topsB = [post(256, 20), ...[[288, 36], [321, 52], [353, 69], [386, 85]].map(([x, y]) => post(x, y))];
+  function stringLights(tops) {
+    for (let k = 0; k < tops.length - 1; k++) {
+      const [x0, y0] = tops[k], [x1, y1] = tops[k + 1];
+      const mx = (x0 + x1) / 2, my = (y0 + y1) / 2 + 6;
+      o.strokeStyle = PAL.wire;
+      o.lineWidth = 1;
+      o.beginPath();
+      for (let t = 0; t <= 1.001; t += 0.1) {
+        const qx = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * mx + t * t * x1;
+        const qy = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * my + t * t * y1;
+        if (t === 0) o.moveTo(qx, qy); else o.lineTo(qx, qy);
+      }
+      o.stroke();
+      for (const t of [0.3, 0.55, 0.8]) {
+        const qx = Math.round((1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * mx + t * t * x1);
+        const qy = Math.round((1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * my + t * t * y1);
+        if (lightsOn) {
+          o.fillStyle = PAL.bulbGlow;
+          o.fillRect(qx - 3, qy - 3, 8, 8);
+        }
+        px(o, qx - 1, qy, 2, 2, lightsOn ? PAL.bulb : '#8a7a5a');
+      }
+    }
+  }
+  stringLights(topsA);
+  stringLights(topsB);
+}
+
+// ---- plants, one per plot, drawn at the crop's current growth stage ----
+function leafCluster(o, cx, cy, r, palette, count) {
+  for (let k = 0; k < (count || 16); k++) {
+    const a = rnd() * Math.PI * 2;
+    const d = Math.sqrt(rnd()) * r;
+    const x = Math.round(cx + Math.cos(a) * d);
+    const y = Math.round(cy + Math.sin(a) * d * 0.6 - r * 0.35);
+    const s = rnd() > 0.6 ? 3 : 2;
+    px(o, x, y, s, s, pick(palette));
+  }
+  for (let k = 0; k < 4; k++) {
+    px(o, Math.round(cx - r * 0.5 + rnd() * r * 0.5), Math.round(cy - r * 0.6 + rnd() * r * 0.4), 2, 2, '#9ab86a');
+  }
+}
+
+function fruit(o, x, y, col, hi) {
+  px(o, x, y, 2, 2, col);
+  px(o, x, y, 1, 1, hi);
+}
+
+function drawCrop(o, cropId, stage, pcx, pcy, style, cloche) {
+  const def = CROPS[cropId];
+  if (!def) return;
+  if (stage === 0) {
+    // Seed: a few dark dots pressed into the soil.
+    px(o, pcx - 2, pcy, 2, 2, '#2e2118');
+    px(o, pcx + 1, pcy + 1, 2, 2, '#2e2118');
+    px(o, pcx, pcy - 2, 1, 1, '#4a3626');
+    return;
+  }
+  if (stage === 1) {
+    // Sprout: two small leaves poking out.
+    px(o, pcx - 3, pcy - 4, 3, 2, def.leaf[1]);
+    px(o, pcx + 1, pcy - 4, 3, 2, def.leaf[2]);
+    px(o, pcx, pcy - 2, 2, 3, '#5a7d4a');
+    return;
+  }
+  if (cropId === 'tomato' || cropId === 'sunflower') {
+    if (stage === 2) {
+      leafCluster(o, pcx, pcy - 4, 8, def.leaf, 18);
+      if (cropId === 'sunflower') {
+        // small sunflower head: four yellow petals around a brown centre
+        px(o, pcx - 1, pcy - 18, 2, 2, '#f2d06a');
+        px(o, pcx - 1, pcy - 12, 2, 2, '#f2d06a');
+        px(o, pcx - 4, pcy - 15, 2, 2, '#f2d06a');
+        px(o, pcx + 2, pcy - 15, 2, 2, '#f2d06a');
+        px(o, pcx - 1, pcy - 15, 2, 2, '#8a5a2a');
+      }
+    } else {
+      if (cropId === 'tomato') {
+        px(o, pcx - 1, pcy - 16, 2, 16, PAL.post);
+        px(o, pcx - 4, pcy - 14, 8, 2, PAL.post);
+        leafCluster(o, pcx, pcy - 8, 10, def.leaf, 22);
+      } else {
+        // tall sunflower: stem, leaves, then a big petalled head
+        px(o, pcx - 1, pcy - 18, 2, 18, '#5a7d4a');
+        leafCluster(o, pcx, pcy - 2, 8, def.leaf, 16);
+        const hx = pcx, hy = pcy - 22;
+        for (const [dx, dy] of [[0, -6], [0, 6], [-6, 0], [6, 0], [-4, -4], [4, -4], [-4, 4], [4, 4]]) {
+          px(o, hx + dx - 1, hy + dy - 1, 3, 3, '#f2d06a');
+        }
+        px(o, hx - 2, hy - 2, 5, 5, '#8a5a2a');
+        px(o, hx - 1, hy - 1, 2, 2, '#f7e3a1');
+      }
+      fruit(o, pcx - 6, pcy - 6, def.fruit, def.fruitHi);
+      fruit(o, pcx + 3, pcy - 2, def.fruit, def.fruitHi);
+      fruit(o, pcx - 2, pcy + 4, def.fruit, def.fruitHi);
+      // ripe sparkle
+      px(o, pcx + 6, pcy - 12, 2, 2, '#ffffff');
+      px(o, pcx - 8, pcy - 10, 1, 1, '#ffffff');
+    }
+    return;
+  }
+  if (cropId === 'pumpkin') {
+    if (stage === 2) {
+      leafCluster(o, pcx, pcy, 9, def.leaf, 18);
+      // small green pumpkin starting to turn orange
+      px(o, pcx - 3, pcy - 2, 6, 4, '#c98a3a');
+      px(o, pcx - 1, pcy - 4, 2, 3, '#5a7d4a');
+    } else {
+      // ripe pumpkin: ridged orange body, pale highlight, green stem
+      leafCluster(o, pcx, pcy, 10, def.leaf, 20);
+      px(o, pcx - 6, pcy - 1, 12, 7, '#a34d1e');
+      px(o, pcx - 5, pcy, 10, 5, '#d97a2a');
+      px(o, pcx - 3, pcy, 4, 2, '#f2a85a');
+      px(o, pcx - 2, pcy, 1, 5, '#b85c1e');
+      px(o, pcx + 2, pcy, 1, 5, '#b85c1e');
+      px(o, pcx - 1, pcy - 4, 2, 4, '#5a7d4a');
+      px(o, pcx + 7, pcy - 8, 2, 2, '#ffffff');
+    }
+    return;
+  }
+  // strawberry, frost kale, frost herb, marigold: leafy clusters
+  const radius = stage === 2 ? 8 : 11;
+  leafCluster(o, pcx, pcy, radius, def.leaf, stage === 2 ? 18 : 24);
+  if (stage === 2) {
+    if (cropId === 'flower') {
+      px(o, pcx - 6, pcy - 4, 3, 3, '#f2d06a');
+      px(o, pcx + 4, pcy - 3, 3, 3, '#e89ab0');
+    }
+    if (cropId === 'frostKale' || cropId === 'frostHerb') {
+      for (let s = 0; s < 3; s++) px(o, Math.round(pcx - 6 + rnd() * 12), Math.round(pcy - 8 + rnd() * 6), 2, 2, '#ffffff');
+    }
+    return;
+  }
+  // ripe
+  if (cropId === 'strawberry') {
+    fruit(o, pcx - 4, pcy + 2, def.fruit, def.fruitHi);
+    fruit(o, pcx + 4, pcy, def.fruit, def.fruitHi);
+    fruit(o, pcx, pcy + 4, def.fruit, def.fruitHi);
+  } else if (cropId === 'flower') {
+    px(o, pcx - 6, pcy - 4, 3, 3, '#f2d06a');
+    px(o, pcx - 5, pcy - 5, 1, 1, '#f7e3a1');
+    px(o, pcx + 4, pcy - 3, 3, 3, '#e89ab0');
+    px(o, pcx + 5, pcy - 4, 1, 1, '#f2b8c8');
+    px(o, pcx, pcy + 3, 3, 3, '#e88a5a');
+  } else if (cropId === 'frostKale' || cropId === 'frostHerb') {
+    for (let s = 0; s < 4; s++) px(o, Math.round(pcx - 6 + rnd() * 12), Math.round(pcy - 8 + rnd() * 6), 2, 2, '#ffffff');
+    px(o, pcx + 5, pcy - 6, 2, 2, '#ffffff');
+  }
+  px(o, pcx + 6, pcy - 10, 2, 2, '#ffffff');
+  px(o, pcx - 8, pcy - 8, 1, 1, '#ffffff');
+  if (cloche) {
+    // glass cloche dome over the sheltered plant
+    o.fillStyle = 'rgba(200,220,240,0.35)';
+    o.beginPath(); o.arc(pcx, pcy + 2, 10, Math.PI, 0); o.closePath(); o.fill();
+    o.strokeStyle = '#e8f2fa';
+    o.lineWidth = 1;
+    o.beginPath(); o.arc(pcx, pcy + 2, 10, Math.PI, 0); o.stroke();
+    px(o, pcx - 10, pcy + 2, 20, 2, '#8a94b8');
+    px(o, pcx - 4, pcy - 6, 2, 2, '#ffffff');
+  }
+}
+
+function drawBed(o, bed, style) {
+  const [tx, ty] = tileTop(bed.i0, bed.j0);
+  const [bx, by] = tileTop(bed.i0 + bed.w, bed.j0 + bed.h);
+  const [lx, ly] = tileTop(bed.i0, bed.j0 + bed.h);
+  const [rx, ry] = tileTop(bed.i0 + bed.w, bed.j0);
+  const H = 12;
+  o.fillStyle = SHADOW;
+  o.beginPath();
+  o.moveTo(lx + 6, ly + 4); o.lineTo(bx + 6, by + 4);
+  o.lineTo(rx + 6, ry + 4); o.lineTo(tx + 6, ty + 4);
+  o.closePath(); o.fill();
+  o.fillStyle = PAL.bedWoodL;
+  o.beginPath(); o.moveTo(lx, ly); o.lineTo(bx, by); o.lineTo(bx, by + H); o.lineTo(lx, ly + H); o.closePath(); o.fill();
+  o.fillStyle = PAL.bedWoodR;
+  o.beginPath(); o.moveTo(rx, ry); o.lineTo(bx, by); o.lineTo(bx, by + H); o.lineTo(rx, ry + H); o.closePath(); o.fill();
+  o.strokeStyle = 'rgba(50,30,15,0.5)';
+  o.lineWidth = 1;
+  o.beginPath(); o.moveTo(lx, ly + 5); o.lineTo(bx, by + 5); o.stroke();
+  o.beginPath(); o.moveTo(rx, ry + 5); o.lineTo(bx, by + 5); o.stroke();
+  // soil (inset diamond): wet soil is dark, dry soil pale and cracked
+  const anyWet = bed.plots.some((p) => p.crop && p.wet);
+  const cx = tx, cy = Math.round((ty + by) / 2);
+  o.save();
+  o.beginPath();
+  o.moveTo(tx, ty + 5); o.lineTo(lx + 8, ly);
+  o.lineTo(bx, by - 5); o.lineTo(rx - 8, ry);
+  o.closePath();
+  o.clip();
+  o.fillStyle = anyWet ? PAL.soilWet : PAL.soilDry;
+  o.fillRect(lx, ty, rx - lx, by - ty);
+  for (let s = 0; s < 22; s++) {
+    px(o, lx + 3 + rnd() * (rx - lx - 6), ty + 3 + rnd() * (by - ty - 6), 2, 2,
+      anyWet ? pick(['#2e2118', '#4a3626', '#241a12']) : pick(['#6b4a34', '#4a3626', '#7a5a40']));
+  }
+  if (anyWet) {
+    o.fillStyle = 'rgba(160,190,210,0.25)';
+    o.fillRect(cx - 14, cy - 4, 28, 3);
+  }
+  if (style.snow) {
+    for (let s = 0; s < 8; s++) px(o, lx + 4 + rnd() * (rx - lx - 8), ty + 4 + rnd() * (by - ty - 8), 2, 2, SNOW);
+  }
+  o.restore();
+  // snow on the wooden rim
+  if (style.snow) {
+    o.strokeStyle = SNOW;
+    o.lineWidth = 2;
+    o.beginPath(); o.moveTo(lx, ly - 1); o.lineTo(bx, by - 1); o.stroke();
+    o.beginPath(); o.moveTo(rx, ry - 1); o.lineTo(bx, by - 1); o.stroke();
+    for (let s = 0; s < 3; s++) {
+      const t = rnd();
+      const ex = s < 2 ? lx + (bx - lx) * t : rx + (bx - rx) * t;
+      const ey = s < 2 ? ly + (by - ly) * t : ry + (by - ry) * t;
+      o.globalAlpha = 0.8 + rnd() * 0.2;
+      o.fillStyle = pick([SNOW, '#ffffff']);
+      o.fillRect(Math.round(ex - 2), Math.round(ey - 3), 3 + Math.floor(rnd() * 3), 2 + Math.floor(rnd() * 2));
+    }
+    o.globalAlpha = 1;
+  }
+  // the three plots, spread across the soil diamond
+  const slots = [[-12, -5], [10, -6], [0, 5]];
+  bed.plots.forEach((plot, idx) => {
+    if (!plot.crop) return;
+    const [dx, dy] = slots[idx];
+    drawCrop(o, plot.crop, stageOf(plot), cx + dx, cy + dy, style, plot.cloche);
+  });
+}
+
+// ---- the chibi gardener, standing on the tile right of the chosen bed ----
+function drawGardener(o, gameState, style) {
+  const bed = gameState.beds.find((b) => b.id === gameState.gardenerBedId) || gameState.beds[3];
+  const [gtx, gty] = tileTop(bed.i0 + bed.w, bed.j0);
+  const FX = gtx;
+  const FY = gty + 16;
+  o.save();
+  o.translate(FX, FY);
+  o.scale(1.2, 1.2);
+  o.translate(-FX, -FY);
+  o.fillStyle = SHADOW;
+  o.beginPath(); o.ellipse(FX, FY + 1, 12, 3, 0, 0, Math.PI * 2); o.fill();
+  px(o, FX - 6, FY - 4, 6, 4, PAL.boot);
+  px(o, FX + 1, FY - 4, 6, 4, PAL.boot);
+  px(o, FX - 6, FY - 1, 6, 1, '#3f3125');
+  px(o, FX + 1, FY - 1, 6, 1, '#3f3125');
+  px(o, FX - 5, FY - 10, 5, 7, PAL.pants);
+  px(o, FX + 1, FY - 10, 5, 7, PAL.pants);
+  px(o, FX - 7, FY - 20, 15, 11, PAL.shirt);
+  px(o, FX + 4, FY - 20, 3, 11, PAL.shirtShade);
+  px(o, FX - 4, FY - 19, 8, 10, PAL.apron);
+  px(o, FX - 4, FY - 19, 2, 10, PAL.apronShade);
+  px(o, FX + 2, FY - 19, 1, 10, PAL.apronShade);
+  // left arm hanging down
+  px(o, FX + 8, FY - 19, 3, 8, PAL.shirt);
+  px(o, FX + 8, FY - 11, 3, 3, PAL.skin);
+  // right arm reaching out to the bed, holding the watering can
+  px(o, FX - 10, FY - 19, 4, 4, PAL.shirt);
+  px(o, FX - 13, FY - 17, 4, 3, PAL.skin);
+  px(o, FX - 15, FY - 17, 3, 3, PAL.skin);
+  // head
+  px(o, FX - 6, FY - 30, 13, 10, PAL.skin);
+  px(o, FX + 4, FY - 30, 2, 10, PAL.skinShade);
+  px(o, FX - 3, FY - 27, 1, 2, '#3a2a1e');
+  px(o, FX + 2, FY - 27, 1, 2, '#3a2a1e');
+  px(o, FX - 1, FY - 23, 3, 1, '#7a4a30');
+  // straw hat: brim + dome + band
+  px(o, FX - 9, FY - 31, 19, 2, PAL.hat);
+  px(o, FX - 5, FY - 36, 11, 5, PAL.hat);
+  px(o, FX + 4, FY - 36, 2, 5, PAL.hatShade);
+  px(o, FX - 5, FY - 32, 11, 2, PAL.hatBand);
+  // winter scarf (red with cream stripe + tail)
+  if (style.gardenerScarf) {
+    px(o, FX - 7, FY - 21, 15, 3, PAL.scarf);
+    px(o, FX - 7, FY - 20, 15, 1, PAL.scarfHi);
+    px(o, FX + 5, FY - 18, 4, 8, PAL.scarf);
+    px(o, FX + 5, FY - 11, 4, 2, PAL.scarfHi);
+  }
+  // watering can in the outstretched hand
+  px(o, FX - 22, FY - 21, 8, 6, PAL.can);
+  px(o, FX - 22, FY - 21, 8, 2, PAL.canLight);
+  px(o, FX - 22, FY - 17, 8, 2, PAL.canDark);
+  px(o, FX - 24, FY - 20, 2, 4, PAL.canDark);
+  px(o, FX - 24, FY - 22, 2, 2, PAL.can);
+  px(o, FX - 26, FY - 23, 2, 2, PAL.can);
+  // water arc landing on the bed, only while watering
+  if (gameState.gardenerAction === 'water') {
+    const drops = [[-28, -22], [-30, -20], [-32, -18], [-34, -16], [-35, -13], [-35, -10]];
+    for (const [dx, dy] of drops) px(o, FX + dx, FY + dy, 3, 3, PAL.waterHi);
+    px(o, FX - 29, FY - 21, 2, 2, '#ffffff');
+    px(o, FX - 33, FY - 17, 2, 2, '#ffffff');
+    // splash pixels on the bed's soil
+    const [btx, bty] = tileTop(bed.i0, bed.j0);
+    const splashX = btx - 6, splashY = Math.round((bty + tileTop(bed.i0 + bed.w, bed.j0 + bed.h)[1]) / 2);
+    px(o, splashX, splashY, 3, 3, PAL.waterHi);
+    px(o, splashX + 5, splashY + 2, 3, 3, PAL.water);
+    px(o, splashX + 2, splashY + 4, 3, 3, PAL.waterHi);
+    px(o, splashX - 2, splashY + 3, 2, 2, '#ffffff');
+    px(o, splashX + 6, splashY + 5, 2, 2, '#ffffff');
+  }
+  o.restore();
+}
+
+function drawProps(o, style) {
+  // rain barrel at (0,1), snow-covered lid in winter
+  const [bcx, bcy] = tileTop(0, 1);
+  px(o, bcx - 7, bcy + 1, 14, 16, PAL.barrel);
+  px(o, bcx - 7, bcy + 1, 3, 16, shade(PAL.barrel, 18));
+  px(o, bcx + 4, bcy + 1, 3, 16, shade(PAL.barrel, -18));
+  px(o, bcx - 7, bcy + 5, 14, 2, PAL.barrelBand);
+  px(o, bcx - 7, bcy + 13, 14, 2, PAL.barrelBand);
+  if (style.snow) {
+    o.fillStyle = SNOW;
+    o.beginPath(); o.ellipse(bcx, bcy + 1, 7, 3, 0, 0, Math.PI * 2); o.fill();
+    o.fillStyle = '#ffffff';
+    o.beginPath(); o.ellipse(bcx, bcy + 1, 5, 2, 0, 0, Math.PI * 2); o.fill();
+  } else {
+    o.fillStyle = '#3a5a72';
+    o.beginPath(); o.ellipse(bcx, bcy + 1, 6, 2, 0, 0, Math.PI * 2); o.fill();
+    o.fillStyle = '#7fb8d9';
+    o.beginPath(); o.ellipse(bcx, bcy + 1, 4, 1, 0, 0, Math.PI * 2); o.fill();
+  }
+  // AC outdoor unit at (1,0)
+  const [acx, acy] = tileTop(1, 0);
+  o.fillStyle = PAL.acBody;
+  o.beginPath();
+  o.moveTo(acx, acy - 4); o.lineTo(acx + 10, acy + 1); o.lineTo(acx, acy + 6); o.lineTo(acx - 10, acy + 1);
+  o.closePath(); o.fill();
+  o.fillStyle = shade(PAL.acBody, -14);
+  o.beginPath(); o.moveTo(acx - 10, acy + 1); o.lineTo(acx, acy + 6); o.lineTo(acx, acy + 14); o.lineTo(acx - 10, acy + 9); o.closePath(); o.fill();
+  o.fillStyle = PAL.acDark;
+  o.beginPath(); o.moveTo(acx + 10, acy + 1); o.lineTo(acx, acy + 6); o.lineTo(acx, acy + 14); o.lineTo(acx + 10, acy + 9); o.closePath(); o.fill();
+  if (style.snow) {
+    o.globalAlpha = 0.9;
+    o.fillStyle = SNOW;
+    o.beginPath();
+    o.moveTo(acx, acy - 4); o.lineTo(acx + 10, acy + 1); o.lineTo(acx, acy + 6); o.lineTo(acx - 10, acy + 1);
+    o.closePath(); o.fill();
+    o.globalAlpha = 1;
+  }
+  o.fillStyle = '#4a4a42';
+  o.beginPath(); o.arc(acx + 5, acy + 10, 4, 0, Math.PI * 2); o.fill();
+  o.strokeStyle = '#c9c9c0';
+  o.lineWidth = 1;
+  o.beginPath(); o.moveTo(acx + 5, acy + 10); o.lineTo(acx + 8, acy + 8); o.stroke();
+  o.beginPath(); o.moveTo(acx + 5, acy + 10); o.lineTo(acx + 2, acy + 12); o.stroke();
+  o.strokeStyle = 'rgba(70,70,62,0.7)';
+  o.beginPath(); o.moveTo(acx - 7, acy + 5); o.lineTo(acx - 3, acy + 7); o.stroke();
+  o.beginPath(); o.moveTo(acx - 7, acy + 8); o.lineTo(acx - 3, acy + 10); o.stroke();
+  // tiny brick chimney on tile (2,0)
+  o.fillStyle = '#8a4a3a';
+  o.fillRect(294, 35, 12, 14);
+  o.fillStyle = '#6a3a30';
+  o.fillRect(304, 35, 2, 14);
+  o.fillStyle = '#5a3630';
+  o.fillRect(294, 40, 12, 1);
+  o.fillRect(294, 45, 12, 1);
+  o.fillStyle = '#a8a8a0';
+  o.fillRect(293, 32, 14, 3);
+  if (style.snow) {
+    o.fillStyle = SNOW;
+    o.fillRect(293, 31, 14, 1);
+  }
+  o.fillStyle = '#2a2a2e';
+  o.fillRect(297, 32, 6, 2);
+  // potting table at (7,4)
+  const [pcx, pcy] = tileTop(7, 4);
+  px(o, pcx - 9, pcy + 6, 2, 10, PAL.bedWoodR);
+  px(o, pcx + 7, pcy + 6, 2, 10, PAL.bedWoodR);
+  o.fillStyle = PAL.bedWoodL;
+  o.beginPath();
+  o.moveTo(pcx, pcy - 2); o.lineTo(pcx + 12, pcy + 4); o.lineTo(pcx, pcy + 10); o.lineTo(pcx - 12, pcy + 4);
+  o.closePath(); o.fill();
+  o.fillStyle = shade(PAL.bedWoodL, 16);
+  o.beginPath();
+  o.moveTo(pcx, pcy - 2); o.lineTo(pcx + 12, pcy + 4); o.lineTo(pcx, pcy + 6); o.lineTo(pcx - 12, pcy + 4);
+  o.closePath(); o.fill();
+  px(o, pcx - 7, pcy - 3, 5, 4, '#a34d30');
+  px(o, pcx - 6, pcy - 5, 3, 2, '#6b8f5a');
+  px(o, pcx + 3, pcy - 3, 5, 4, '#a34d30');
+  px(o, pcx + 4, pcy - 6, 3, 3, '#7ba05b');
+  // small terracotta pots + a dim lantern on empty corner tiles
+  const [p1x, p1y] = tileTop(7, 0);
+  px(o, p1x - 3, p1y + 4, 6, 5, '#a34d30');
+  px(o, p1x - 4, p1y + 3, 8, 2, '#b85c3e');
+  px(o, p1x - 2, p1y + 1, 2, 2, '#6b8f5a');
+  px(o, p1x + 1, p1y + 2, 2, 2, '#7ba05b');
+  const [l1x, l1y] = tileTop(0, 7);
+  if (style.snow || style.weatherLabel === 'GOLDEN') {
+    o.fillStyle = 'rgba(255,200,120,0.40)';
+    o.fillRect(l1x - 6, l1y - 2, 14, 14);
+  }
+  px(o, l1x - 3, l1y + 1, 6, 8, '#3a2f45');
+  px(o, l1x - 2, l1y + 3, 4, 4, PAL.bulb);
+  px(o, l1x - 4, l1y, 8, 2, '#2e2538');
+  const [p2x, p2y] = tileTop(8, 2);
+  px(o, p2x - 3, p2y + 4, 6, 5, '#a34d30');
+  px(o, p2x - 4, p2y + 3, 8, 2, '#b85c3e');
+  px(o, p2x - 2, p2y + 1, 2, 2, '#6b8f5a');
+}
+
+// ---- the whole world, back to front ----
+export function drawWorld(o, gameState) {
+  const style = SEASON_STYLE[gameState.season] || SEASON_STYLE.Spring;
+  drawSky(o, style);
+  drawCity(o, style);
+  drawNeighborPeaks(o, style);
+  drawWeather(o, style);
+  // soft float shadow under the island
+  const fs = o.createRadialGradient(256, 235, 4, 256, 235, 120);
+  fs.addColorStop(0, 'rgba(20,14,40,0.32)');
+  fs.addColorStop(1, 'rgba(20,14,40,0)');
+  o.save();
+  o.translate(256, 235);
+  o.scale(1, 0.12);
+  o.translate(-256, -235);
+  o.fillStyle = fs;
+  o.beginPath(); o.arc(256, 235, 120, 0, Math.PI * 2); o.fill();
+  o.restore();
+  drawSlab(o, style);
+  drawDeck(o, style);
+  drawParapet(o, style);
+  drawProps(o, style);
+  // beds in depth order; the front bed (D) is drawn last, after the gardener
+  const order = gameState.beds.filter((b) => b.id !== 'D');
+  for (const bed of order) drawBed(o, bed, style);
+  drawGardener(o, gameState, style);
+  const bedD = gameState.beds.find((b) => b.id === 'D');
+  if (bedD) drawBed(o, bedD, style);
+  // warm motes drifting near the lights
+  for (let k = 0; k < 8; k++) {
+    const x = 150 + rnd() * 240;
+    const y = 25 + rnd() * 65;
+    o.globalAlpha = 0.4 + rnd() * 0.4;
+    o.fillStyle = style.motes;
+    const s = rnd() > 0.5 ? 2 : 1;
+    o.fillRect(Math.round(x), Math.round(y), s, s);
+  }
+  o.globalAlpha = 1;
+  // cool vignette
+  const vig = o.createRadialGradient(256, 144, 150, 256, 144, 330);
+  vig.addColorStop(0, 'rgba(30,20,60,0)');
+  vig.addColorStop(1, style.vignette);
+  o.fillStyle = vig;
+  o.fillRect(0, 0, 512, 288);
+}
+
+// Bed top-diamond corners in main (1024x576) coordinates, for the selection outline.
+export function bedDiamondMain(bed) {
+  const [tx, ty] = tileTop(bed.i0, bed.j0);
+  const [bx, by] = tileTop(bed.i0 + bed.w, bed.j0 + bed.h);
+  const [lx, ly] = tileTop(bed.i0, bed.j0 + bed.h);
+  const [rx, ry] = tileTop(bed.i0 + bed.w, bed.j0);
+  return {
+    top: [tx * 2, ty * 2],
+    bottom: [bx * 2, by * 2],
+    left: [lx * 2, ly * 2],
+    right: [rx * 2, ry * 2],
+  };
+}
+
+// Gardener feet in main coordinates, for floating text placement.
+export function gardenerFeetMain(gameState) {
+  const bed = gameState.beds.find((b) => b.id === gameState.gardenerBedId) || gameState.beds[3];
+  const [gtx, gty] = tileTop(bed.i0 + bed.w, bed.j0);
+  return [gtx * 2, (gty + 16) * 2];
+}
