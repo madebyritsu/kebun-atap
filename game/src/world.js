@@ -60,42 +60,96 @@ function cloud(o, x, y, s, col, alpha) {
   o.restore();
 }
 
+// Water pour, drawn unscaled (after every bed) so the stream lands exactly
+// on the plants: from the can's rose head down onto the middle of the bed's
+// soil. The gardener sprite is scaled 1.2x, so the spout's on-screen spot is
+// the local offset times that scale.
+const GARDENER_SCALE = 1.2;
+const SPOUT_DX = -36, SPOUT_DY = -23; // rose-head offset from the gardener's feet
+
+function drawWaterPour(o, gameState) {
+  const bed = gameState.beds.find((b) => b.id === gameState.gardenerBedId) || gameState.beds[3];
+  const [gtx, gty] = tileTop(bed.i0 + bed.w, bed.j0);
+  const FX = gtx;
+  const FY = gty + 16;
+  const [btx, bty] = tileTop(bed.i0, bed.j0);
+  const bby = tileTop(bed.i0 + bed.w, bed.j0 + bed.h)[1];
+  const soilCx = btx;
+  const soilCy = Math.round((bty + bby) / 2);
+  const spoutX = Math.round(FX + SPOUT_DX * GARDENER_SCALE);
+  const spoutY = Math.round(FY + SPOUT_DY * GARDENER_SCALE);
+  // six drops arcing from the spout down onto the soil centre
+  for (let k = 0; k < 6; k++) {
+    const t = (k + 1) / 6;
+    const dx = Math.round(spoutX + (soilCx - spoutX) * t);
+    const dy = Math.round(spoutY + (soilCy + 3 - spoutY) * t + Math.sin(t * Math.PI) * 1.5);
+    px(o, dx, dy, 3, 3, PAL.waterHi);
+    px(o, dx + 1, dy, 1, 1, '#ffffff');
+  }
+  // glints on the wet foliage
+  px(o, soilCx - 5, soilCy - 3, 2, 2, '#ffffff');
+  px(o, soilCx + 6, soilCy, 2, 2, '#ffffff');
+  px(o, soilCx + 2, soilCy + 4, 2, 2, '#b8e8f8');
+  // splash on the soil centre
+  px(o, soilCx - 2, soilCy + 1, 4, 3, PAL.waterHi);
+  px(o, soilCx + 4, soilCy + 3, 4, 3, PAL.water);
+  px(o, soilCx + 1, soilCy + 5, 4, 3, PAL.waterHi);
+  px(o, soilCx - 3, soilCy + 4, 3, 3, '#ffffff');
+  px(o, soilCx + 7, soilCy + 6, 3, 3, '#ffffff');
+  px(o, soilCx + 2, soilCy + 2, 2, 2, '#ffffff');
+}
+
 const FAR_BUILDINGS = [[8, 28, 26, 50], [42, 18, 20, 60], [70, 36, 24, 42], [100, 24, 18, 54],
   [180, 30, 22, 48], [210, 20, 16, 58], [240, 34, 20, 44], [290, 26, 24, 52],
   [330, 16, 18, 62], [360, 32, 22, 46], [430, 30, 24, 48], [465, 20, 18, 58], [490, 38, 22, 40]];
 const MID_BUILDINGS = [[0, 60, 16, 20], [18, 54, 22, 26], [48, 46, 16, 34], [72, 58, 26, 22], [104, 48, 18, 32],
   [330, 50, 20, 30], [358, 58, 24, 22], [392, 44, 16, 36], [418, 56, 26, 24], [452, 50, 20, 30], [478, 58, 20, 22]];
 
-function drawSky(o, style) {
+function drawSky(o, style, raining) {
   const sky = o.createLinearGradient(0, 0, 0, 288);
-  sky.addColorStop(0, style.sky[0]);
-  sky.addColorStop(0.35, style.sky[1]);
-  sky.addColorStop(0.6, style.sky[2]);
-  sky.addColorStop(0.8, style.sky[3]);
-  sky.addColorStop(1, style.sky[4]);
+  if (raining) {
+    // Fresh overcast: grey-blue, lighter toward the horizon; no sun.
+    const overcast = ['#6e8fa8', '#7d9bb0', '#8fa9b8', '#a8b8bd', '#c0c4bc'];
+    sky.addColorStop(0, overcast[0]);
+    sky.addColorStop(0.35, overcast[1]);
+    sky.addColorStop(0.6, overcast[2]);
+    sky.addColorStop(0.8, overcast[3]);
+    sky.addColorStop(1, overcast[4]);
+  } else {
+    sky.addColorStop(0, style.sky[0]);
+    sky.addColorStop(0.35, style.sky[1]);
+    sky.addColorStop(0.6, style.sky[2]);
+    sky.addColorStop(0.8, style.sky[3]);
+    sky.addColorStop(1, style.sky[4]);
+  }
   o.fillStyle = sky;
   o.fillRect(0, 0, 512, 288);
-  const [sx, sy] = style.sunPos;
-  const glowR = style.sunGlow || 50;
-  const glow = o.createRadialGradient(sx, sy, 3, sx, sy, glowR);
-  glow.addColorStop(0, 'rgba(255,240,200,0.75)');
-  glow.addColorStop(1, 'rgba(247,234,208,0)');
-  o.fillStyle = glow;
-  o.fillRect(sx - glowR, sy - glowR, glowR * 2, glowR * 2);
-  o.fillStyle = style.sun;
-  o.beginPath();
-  o.arc(sx, sy, style.sunR || 7, 0, Math.PI * 2);
-  o.fill();
-  // Summer glare ring: a second, wider halo so the midday sun reads fierce.
-  if (style.sunGlow && style.sunGlow > 60) {
-    o.strokeStyle = 'rgba(255,250,220,0.5)';
-    o.lineWidth = 2;
+  if (!raining) {
+    const [sx, sy] = style.sunPos;
+    const glowR = style.sunGlow || 50;
+    const glow = o.createRadialGradient(sx, sy, 3, sx, sy, glowR);
+    glow.addColorStop(0, 'rgba(255,240,200,0.75)');
+    glow.addColorStop(1, 'rgba(247,234,208,0)');
+    o.fillStyle = glow;
+    o.fillRect(sx - glowR, sy - glowR, glowR * 2, glowR * 2);
+    o.fillStyle = style.sun;
     o.beginPath();
-    o.arc(sx, sy, (style.sunR || 7) + 5, 0, Math.PI * 2);
-    o.stroke();
+    o.arc(sx, sy, style.sunR || 7, 0, Math.PI * 2);
+    o.fill();
+    // Summer glare ring: a second, wider halo so the midday sun reads fierce.
+    if (style.sunGlow && style.sunGlow > 60) {
+      o.strokeStyle = 'rgba(255,250,220,0.5)';
+      o.lineWidth = 2;
+      o.beginPath();
+      o.arc(sx, sy, (style.sunR || 7) + 5, 0, Math.PI * 2);
+      o.stroke();
+    }
   }
-  cloud(o, 185, 30, 0.8, style.cloud, style.cloudAlpha);
-  cloud(o, 335, 30, 0.7, style.cloud, style.cloudAlpha * 0.85);
+  // Rain clouds read grey-blue; dry-season clouds keep the season colour.
+  const cloudCol = raining ? '#b8c4cc' : style.cloud;
+  const cloudAlpha = raining ? 0.9 : style.cloudAlpha;
+  cloud(o, 185, 30, 0.8, cloudCol, cloudAlpha);
+  cloud(o, 335, 30, 0.7, cloudCol, cloudAlpha * 0.85);
 }
 
 function drawCity(o, style) {
@@ -221,9 +275,12 @@ function drawNeighborPeaks(o, style) {
   o.fillRect(0, 180, 512, 108);
 }
 
-function drawWeather(o, style) {
-  if (style.snow) {
-    for (let k = 0; k < style.snowflakes; k++) {
+// Precipitation follows the live weather, never the season alone: a RAIN
+// roll in Summer used to show no rain at all while the HUD said RAIN.
+function drawWeather(o, style, weather) {
+  if (weather === 'Snow') {
+    const n = style.snowflakes || 40;
+    for (let k = 0; k < n; k++) {
       const x = 10 + rnd() * 492;
       const y = rnd() * 240;
       o.globalAlpha = 0.4 + rnd() * 0.5;
@@ -233,7 +290,7 @@ function drawWeather(o, style) {
     }
     o.globalAlpha = 1;
   }
-  if (style.rain) {
+  if (weather === 'Rain') {
     o.strokeStyle = 'rgba(120,160,200,0.7)';
     o.lineWidth = 1;
     o.beginPath();
@@ -400,7 +457,7 @@ function apartmentWindow(o, wpx, wpy, dir, lit) {
 }
 
 // ---- deck tiles (9x9, back to front) ----
-function drawDeck(o, style) {
+function drawDeck(o, style, raining) {
   const tiles = [];
   for (let i = 0; i < GRID; i++) for (let j = 0; j < GRID; j++) tiles.push([i, j]);
   tiles.sort((a, b) => (a[0] + a[1]) - (b[0] + b[1]));
@@ -451,11 +508,41 @@ function drawDeck(o, style) {
         px(o, cx - 8 + rnd() * 16, cy + 4 + rnd() * 10, 2, 2, pick(['#d97a2a', '#c25a34', '#f2d06a']));
       }
     }
-    if (!border && style.weatherLabel === 'SUNNY' && (i + j) % 5 === 0) {
-      // tiny spring daisies sprouting between the deck boards
+    if (!border && !raining && style.weatherLabel === 'SUNNY' && (i + j) % 5 === 0) {
+      // tiny spring daisies sprouting between the deck boards (dry days only)
       px(o, cx - 2, cy + 8, 2, 2, '#ffffff');
       px(o, cx - 1, cy + 7, 1, 1, '#f2d06a');
     }
+  }
+  // Rain wets the deck: darkened tiles plus small puddles with a sky sheen.
+  if (raining) drawRainPuddles(o);
+}
+
+// Rain puddles on fixed open-deck spots (never under a bed), so the seeded
+// RNG sequence — and every plant drawn after it — is untouched.
+const PUDDLES = [
+  { tile: [0, 5], w: 12, h: 4 }, // left deck wood
+  { tile: [4, 8], w: 14, h: 5 }, // front-centre deck wood
+  { tile: [8, 3], w: 12, h: 4 }, // right deck wood
+  { tile: [8, 8], w: 14, h: 5 }, // front-bottom terracotta edge
+];
+
+function drawRainPuddles(o) {
+  for (const { tile, w, h } of PUDDLES) {
+    const [cx, cy] = tileTop(tile[0], tile[1]);
+    const pxc = cx, pyc = cy + HH; // tile centre
+    // wet darkening over the whole tile
+    o.fillStyle = 'rgba(30,50,80,0.22)';
+    diaPath(o, cx, cy);
+    o.fill();
+    // the puddle: sky-blue sheen, pale core, thin ripple ring
+    o.fillStyle = 'rgba(150,190,220,0.55)';
+    o.beginPath(); o.ellipse(pxc, pyc, w / 2, h / 2, 0, 0, Math.PI * 2); o.fill();
+    o.fillStyle = 'rgba(220,235,245,0.7)';
+    o.beginPath(); o.ellipse(pxc - 1, pyc - 1, w / 2 - 2, h / 2 - 1, 0, 0, Math.PI * 2); o.fill();
+    o.strokeStyle = 'rgba(230,242,250,0.8)';
+    o.lineWidth = 1;
+    o.beginPath(); o.ellipse(pxc, pyc, w / 2 + 2, h / 2 + 1, 0, 0, Math.PI * 2); o.stroke();
   }
 }
 
@@ -751,10 +838,10 @@ function drawGardener(o, gameState, style) {
   // left arm hanging down
   px(o, FX + 8, FY - 19, 3, 8, PAL.shirt);
   px(o, FX + 8, FY - 11, 3, 3, PAL.skin);
-  // right arm reaching out to the bed, holding the watering can
-  px(o, FX - 10, FY - 19, 4, 4, PAL.shirt);
-  px(o, FX - 13, FY - 17, 4, 3, PAL.skin);
-  px(o, FX - 15, FY - 17, 3, 3, PAL.skin);
+  // right arm raised to hold the can up over the bed (pouring pose)
+  px(o, FX - 9, FY - 23, 3, 4, PAL.shirt);
+  px(o, FX - 13, FY - 26, 4, 3, PAL.shirt);
+  px(o, FX - 16, FY - 26, 3, 3, PAL.skin);
   // head
   px(o, FX - 6, FY - 30, 13, 10, PAL.skin);
   px(o, FX + 4, FY - 30, 2, 10, PAL.skinShade);
@@ -773,38 +860,19 @@ function drawGardener(o, gameState, style) {
     px(o, FX + 5, FY - 18, 4, 8, PAL.scarf);
     px(o, FX + 5, FY - 11, 4, 2, PAL.scarfHi);
   }
-  // watering can in the outstretched hand — big, bright teal, held out to the side
-  px(o, FX - 30, FY - 23, 13, 9, PAL.can);
-  px(o, FX - 30, FY - 23, 13, 3, PAL.canLight);
-  px(o, FX - 30, FY - 16, 13, 2, PAL.canDark);
-  px(o, FX - 29, FY - 22, 3, 2, '#b8e8f8');
-  px(o, FX - 32, FY - 22, 2, 5, PAL.canDark);
-  px(o, FX - 34, FY - 21, 2, 3, PAL.can);
-  px(o, FX - 36, FY - 20, 2, 2, PAL.canLight);
-  // spout pointing down-left toward the bed, with a rose head
-  px(o, FX - 33, FY - 19, 3, 2, PAL.can);
-  px(o, FX - 35, FY - 17, 3, 2, PAL.canDark);
-  px(o, FX - 36, FY - 15, 3, 2, PAL.canLight);
-  // water arc landing on the bed, only while watering
-  if (gameState.gardenerAction === 'water') {
-    const drops = [[-38, -14], [-40, -11], [-42, -8], [-44, -5], [-45, -2], [-46, 1]];
-    for (const [dx, dy] of drops) {
-      px(o, FX + dx, FY + dy, 3, 3, PAL.waterHi);
-      px(o, FX + dx + 1, FY + dy, 1, 1, '#ffffff');
-    }
-    px(o, FX - 39, FY - 12, 2, 2, '#ffffff');
-    px(o, FX - 43, FY - 6, 2, 2, '#ffffff');
-    px(o, FX - 45, FY - 3, 2, 2, '#b8e8f8');
-    // splash pixels on the bed's soil
-    const [btx, bty] = tileTop(bed.i0, bed.j0);
-    const splashX = btx - 6, splashY = Math.round((bty + tileTop(bed.i0 + bed.w, bed.j0 + bed.h)[1]) / 2);
-    px(o, splashX - 2, splashY, 4, 3, PAL.waterHi);
-    px(o, splashX + 4, splashY + 2, 4, 3, PAL.water);
-    px(o, splashX + 1, splashY + 4, 4, 3, PAL.waterHi);
-    px(o, splashX - 3, splashY + 3, 3, 3, '#ffffff');
-    px(o, splashX + 7, splashY + 5, 3, 3, '#ffffff');
-    px(o, splashX + 2, splashY + 1, 2, 2, '#ffffff');
-  }
+  // watering can held up over the bed — big, bright teal, rose head pointing
+  // down at the plants (raised 8px so the pour has room to arc)
+  px(o, FX - 30, FY - 31, 13, 9, PAL.can);
+  px(o, FX - 30, FY - 31, 13, 3, PAL.canLight);
+  px(o, FX - 30, FY - 24, 13, 2, PAL.canDark);
+  px(o, FX - 29, FY - 30, 3, 2, '#b8e8f8');
+  px(o, FX - 32, FY - 30, 2, 5, PAL.canDark);
+  px(o, FX - 34, FY - 29, 2, 3, PAL.can);
+  px(o, FX - 36, FY - 28, 2, 2, PAL.canLight);
+  // spout pointing down toward the bed, with a rose head
+  px(o, FX - 33, FY - 27, 3, 2, PAL.can);
+  px(o, FX - 35, FY - 25, 3, 2, PAL.canDark);
+  px(o, FX - 36, FY - 23, 3, 2, PAL.canLight);
   o.restore();
 }
 
@@ -909,10 +977,13 @@ function drawProps(o, style) {
 // ---- the whole world, back to front ----
 export function drawWorld(o, gameState) {
   const style = SEASON_STYLE[gameState.season] || SEASON_STYLE.Spring;
-  drawSky(o, style);
+  // Live weather drives the precipitation: the HUD and the sky must agree in
+  // every season (a RAIN roll in Summer used to show no rain at all).
+  const raining = gameState.weather === 'Rain';
+  drawSky(o, style, raining);
   drawCity(o, style);
   drawNeighborPeaks(o, style);
-  drawWeather(o, style);
+  drawWeather(o, style, gameState.weather);
   // soft float shadow under the island
   const fs = o.createRadialGradient(256, 235, 4, 256, 235, 120);
   fs.addColorStop(0, 'rgba(20,14,40,0.32)');
@@ -925,7 +996,7 @@ export function drawWorld(o, gameState) {
   o.beginPath(); o.arc(256, 235, 120, 0, Math.PI * 2); o.fill();
   o.restore();
   drawSlab(o, style);
-  drawDeck(o, style);
+  drawDeck(o, style, raining);
   drawParapet(o, style);
   drawProps(o, style);
   // beds in depth order; the front bed (D) is drawn last, after the gardener
@@ -934,6 +1005,8 @@ export function drawWorld(o, gameState) {
   drawGardener(o, gameState, style);
   const bedD = gameState.beds.find((b) => b.id === 'D');
   if (bedD) drawBed(o, bedD, style);
+  // water pour last, so it is never hidden under the front bed
+  if (gameState.gardenerAction === 'water') drawWaterPour(o, gameState);
   // warm motes drifting near the lights
   for (let k = 0; k < 8; k++) {
     const x = 150 + rnd() * 240;

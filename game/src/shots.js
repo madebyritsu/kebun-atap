@@ -36,13 +36,13 @@ export function applyShot(gameState, shotName) {
   gameState.gardenerAction = 'water';
 
   if (shotName === 'spring') {
-    // Cover — Spring, Day 4, sunny. Every required element is on screen:
+    // Cover — Spring, Day 4, rain. Every required element is on screen:
     // beds at all four growth stages, the gardener watering with the can,
     // seed + harvest inventory, and the season calendar.
     gameState.seasonIndex = 0;
     gameState.day = 4;
     gameState.totalDays = 4;
-    gameState.weather = 'Sunny';
+    gameState.weather = 'Rain';
     gameState.coins = 120;
     gameState.water = 80;
     gameState.seeds = 12;
@@ -74,14 +74,15 @@ export function applyShot(gameState, shotName) {
   }
 
   if (shotName === 'summer') {
-    // Summer, Day 18 — sunny. The barrel is full, the soil is dark and wet,
-    // the summer crops are lush and tall, the gardener waters Bed A.
+    // Summer, Day 18 — sunny. The barrel is at 65% and the unwatered soil
+    // reads warm and dry, the summer crops are lush and tall, the gardener
+    // waters Bed A.
     gameState.seasonIndex = 1;
     gameState.day = 18;
     gameState.totalDays = 11;
     gameState.weather = 'Sunny';
     gameState.coins = 184;
-    gameState.water = 100;
+    gameState.water = 65;
     gameState.seeds = 9;
     gameState.harvest = 8;
     gameState.best = 8;
@@ -92,21 +93,21 @@ export function applyShot(gameState, shotName) {
     setPlot(bedA, 1, 'tomato', 0.9, true, false);
     setPlot(bedA, 2, 'sunflower', 1.0, true, false);
     const bedB = bedById(gameState, 'B');
-    setPlot(bedB, 0, 'sunflower', 0.95, true, false);
-    setPlot(bedB, 1, 'tomato', 0.8, true, false);
-    setPlot(bedB, 2, 'tomato', 0.65, true, false);
+    setPlot(bedB, 0, 'sunflower', 0.95, false, false);
+    setPlot(bedB, 1, 'tomato', 0.8, false, false);
+    setPlot(bedB, 2, 'tomato', 0.65, false, false);
     const bedC = bedById(gameState, 'C');
-    setPlot(bedC, 0, 'tomato', 0.75, true, false);
-    setPlot(bedC, 1, 'tomato', 0.7, true, false);
-    setPlot(bedC, 2, 'sunflower', 0.6, true, false);
+    setPlot(bedC, 0, 'tomato', 0.75, false, false);
+    setPlot(bedC, 1, 'tomato', 0.7, false, false);
+    setPlot(bedC, 2, 'sunflower', 0.6, false, false);
     const bedD = bedById(gameState, 'D');
-    setPlot(bedD, 0, 'sunflower', 1.0, true, false);
-    setPlot(bedD, 1, 'sunflower', 0.85, true, false);
-    setPlot(bedD, 2, 'flower', 0.7, true, false);
+    setPlot(bedD, 0, 'sunflower', 1.0, false, false);
+    setPlot(bedD, 1, 'sunflower', 0.85, false, false);
+    setPlot(bedD, 2, 'flower', 0.7, false, false);
     const bedE = bedById(gameState, 'E');
-    setPlot(bedE, 0, 'tomato', 0.6, true, false);
-    setPlot(bedE, 1, 'tomato', 0.55, true, false);
-    setPlot(bedE, 2, 'sunflower', 0.5, true, false);
+    setPlot(bedE, 0, 'tomato', 0.6, false, false);
+    setPlot(bedE, 1, 'tomato', 0.55, false, false);
+    setPlot(bedE, 2, 'sunflower', 0.5, false, false);
     return;
   }
 

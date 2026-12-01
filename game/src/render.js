@@ -165,9 +165,9 @@ function drawTooltip(ctx, gameState) {
   // bed, never over the gardener or the beds. The gold diamond already marks
   // the bed, so no leader line crosses the garden; a small gold dot marks the
   // bed's top vertex instead.
-  const bedCenterX = (d.left[0] + d.right[0]) / 2;
-  const onLeft = bedCenterX <= 512;
-  const tx = onLeft ? 24 : VIEW_W - 24 - tw;
+  // Locked to the left, under the season panel, in every season — the
+  // player's eye always finds the crop status in the same place.
+  const tx = 24;
   const ty = 140;
   ctx.fillStyle = GOLD;
   ctx.beginPath();
@@ -205,17 +205,21 @@ function drawTooltip(ctx, gameState) {
 function drawHud(ctx, gameState) {
   const season = seasonOf(gameState);
   const style = SEASON_STYLE[season];
-  // Game title, top centre — clear of the island peak below it.
+  // Game title, top centre — pill fitted to the text, lifted clear of the posts.
+  ctx.font = 'bold 13px monospace';
+  const titleText = 'ROOFTOP GARDEN';
+  const titleW = Math.ceil(ctx.measureText(titleText).width) + 30;
+  const titleX = Math.round(VIEW_W / 2 - titleW / 2);
+  const titleY = 7;
   ctx.fillStyle = 'rgba(20,16,28,0.55)';
-  ctx.fillRect(392, 10, 240, 22);
+  ctx.fillRect(titleX, titleY, titleW, 22);
   ctx.strokeStyle = GOLD;
   ctx.lineWidth = 1;
-  ctx.strokeRect(392.5, 10.5, 239, 21);
+  ctx.strokeRect(titleX + 0.5, titleY + 0.5, titleW - 1, 21);
   ctx.fillStyle = '#f7e3c4';
-  ctx.font = 'bold 13px monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('ROOFTOP GARDEN', 512, 22);
+  ctx.fillText(titleText, VIEW_W / 2, titleY + 11);
   ctx.textAlign = 'left';
 
   // Top-left: season calendar panel — badge, season + day, weather, 4 season chips.
@@ -271,48 +275,49 @@ function drawHud(ctx, gameState) {
 
   // Top-right: coins, water barrel level, seeds + harvest + best.
   rpgPanel(ctx, 748, 16, 260, 104);
+  // coin row (lifted 1px so the rain drop below clears the coin's stroke)
   ctx.fillStyle = '#f2c94a';
-  ctx.beginPath(); ctx.arc(778, 46, 13, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(778, 45, 13, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(778, 46, 13, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(778, 45, 13, 0, Math.PI * 2); ctx.stroke();
   ctx.fillStyle = INK;
   ctx.font = 'bold 16px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('$', 778, 52);
+  ctx.fillText('$', 778, 51);
   ctx.textAlign = 'left';
   ctx.font = 'bold 22px monospace';
-  ctx.fillText(`$${gameState.coins}`, 800, 54);
-  // water drop icon + glass-tube bar, drop + bar + percent on one centre line (y=70)
+  ctx.fillText(`$${gameState.coins}`, 800, 53);
+  // water drop icon + glass-tube bar, drop + bar + percent on one centre line (y=67)
   ctx.fillStyle = '#4a9ad8';
   ctx.beginPath();
-  ctx.moveTo(774, 62);
-  ctx.quadraticCurveTo(781, 71, 779, 74);
-  ctx.quadraticCurveTo(777, 78, 774, 78);
-  ctx.quadraticCurveTo(771, 78, 769, 74);
-  ctx.quadraticCurveTo(767, 71, 774, 62);
+  ctx.moveTo(774, 60);
+  ctx.quadraticCurveTo(781, 68, 779, 71);
+  ctx.quadraticCurveTo(777, 74, 774, 74);
+  ctx.quadraticCurveTo(771, 74, 769, 71);
+  ctx.quadraticCurveTo(767, 68, 774, 60);
   ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#ffffff';
-  ctx.beginPath(); ctx.arc(771, 69, 2, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(771, 66, 2, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#d8e8f2';
-  ctx.fillRect(790, 63, 150, 14);
+  ctx.fillRect(790, 60, 150, 14);
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2;
-  ctx.strokeRect(791, 64, 148, 12);
+  ctx.strokeRect(791, 61, 148, 12);
   ctx.fillStyle = '#4a7ab8';
-  ctx.fillRect(792, 65, Math.round(146 * gameState.water / 100), 10);
+  ctx.fillRect(792, 62, Math.round(146 * gameState.water / 100), 10);
   ctx.fillStyle = 'rgba(255,255,255,0.7)';
-  ctx.fillRect(792, 66, Math.round(146 * gameState.water / 100), 2);
+  ctx.fillRect(792, 63, Math.round(146 * gameState.water / 100), 2);
   ctx.strokeStyle = 'rgba(255,255,255,0.5)';
   ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(791, 64); ctx.lineTo(939, 64); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(791, 61); ctx.lineTo(939, 61); ctx.stroke();
   ctx.fillStyle = INK;
   ctx.font = 'bold 12px monospace';
-  ctx.fillText(`${gameState.water}%`, 946, 75);
-  // inventory row: seeds, harvest, best
+  ctx.fillText(`${gameState.water}%`, 946, 72);
+  // inventory row: seeds, harvest, best — raised for a balanced bottom padding
   ctx.font = 'bold 12px monospace';
   ctx.fillStyle = INK;
-  ctx.fillText(`Seeds ${gameState.seeds}  Harvest ${gameState.harvest}  Best ${gameState.best}`, 774, 106);
+  ctx.fillText(`Seeds ${gameState.seeds}  Harvest ${gameState.harvest}  Best ${gameState.best}`, 774, 100);
 
   drawHotbar(ctx, gameState);
   drawNextDayButton(ctx, gameState);
