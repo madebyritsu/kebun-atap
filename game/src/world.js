@@ -62,9 +62,15 @@ function cloud(o, x, y, s, col, alpha) {
 
 // Water pour, drawn unscaled (after every bed) so the stream lands exactly
 // on the plants: from the can's rose head down onto the middle of the bed's
-// soil. The gardener sprite is scaled 1.2x, so the spout's on-screen spot is
-// the local offset times that scale.
-const GARDENER_SCALE = 1.2;
+// soil. The gardener sprite is scaled (see gardenerScale), so the spout's
+// on-screen spot is the local offset times that scale.
+function gardenerScale(gameState) {
+  // Back beds (A/B) sit at the far edge of the roof, so the gardener reads
+  // small and gets lost among the tall plants and the selection diamond.
+  // He is drawn 1.35x there instead of 1.2x — same tile, same bed, just
+  // more present. Front/middle beds keep 1.2x. (v6.5: Summer fix.)
+  return (gameState.gardenerBedId === 'A' || gameState.gardenerBedId === 'B') ? 1.35 : 1.2;
+}
 const SPOUT_DX = -36, SPOUT_DY = -23; // rose-head offset from the gardener's feet
 
 function drawWaterPour(o, gameState) {
@@ -76,20 +82,25 @@ function drawWaterPour(o, gameState) {
   const bby = tileTop(bed.i0 + bed.w, bed.j0 + bed.h)[1];
   const soilCx = btx;
   const soilCy = Math.round((bty + bby) / 2);
-  const spoutX = Math.round(FX + SPOUT_DX * GARDENER_SCALE);
-  const spoutY = Math.round(FY + SPOUT_DY * GARDENER_SCALE);
-  // six drops arcing from the spout down onto the soil centre
-  for (let k = 0; k < 6; k++) {
-    const t = (k + 1) / 6;
+  const scale = gardenerScale(gameState);
+  const spoutX = Math.round(FX + SPOUT_DX * scale);
+  const spoutY = Math.round(FY + SPOUT_DY * scale);
+  // nine bigger drops arcing from the spout down onto the soil centre, so
+  // the watering action reads at a glance even when the gardener is small
+  // (v6.5: Summer fix — the arc is the action's clearest tell).
+  for (let k = 0; k < 9; k++) {
+    const t = (k + 1) / 9;
     const dx = Math.round(spoutX + (soilCx - spoutX) * t);
     const dy = Math.round(spoutY + (soilCy + 3 - spoutY) * t + Math.sin(t * Math.PI) * 1.5);
-    px(o, dx, dy, 3, 3, PAL.waterHi);
-    px(o, dx + 1, dy, 1, 1, '#ffffff');
+    px(o, dx, dy, 4, 4, PAL.waterHi);
+    px(o, dx + 1, dy + 1, 2, 2, '#ffffff');
   }
   // glints on the wet foliage
   px(o, soilCx - 5, soilCy - 3, 2, 2, '#ffffff');
   px(o, soilCx + 6, soilCy, 2, 2, '#ffffff');
   px(o, soilCx + 2, soilCy + 4, 2, 2, '#b8e8f8');
+  px(o, soilCx - 9, soilCy - 5, 2, 2, '#ffffff');
+  px(o, soilCx + 9, soilCy + 2, 2, 2, '#b8e8f8');
   // splash on the soil centre
   px(o, soilCx - 2, soilCy + 1, 4, 3, PAL.waterHi);
   px(o, soilCx + 4, soilCy + 3, 4, 3, PAL.water);
@@ -97,6 +108,8 @@ function drawWaterPour(o, gameState) {
   px(o, soilCx - 3, soilCy + 4, 3, 3, '#ffffff');
   px(o, soilCx + 7, soilCy + 6, 3, 3, '#ffffff');
   px(o, soilCx + 2, soilCy + 2, 2, 2, '#ffffff');
+  px(o, soilCx - 6, soilCy + 6, 3, 3, PAL.water);
+  px(o, soilCx + 9, soilCy + 5, 3, 3, PAL.waterHi);
 }
 
 const FAR_BUILDINGS = [[8, 28, 26, 50], [42, 18, 20, 60], [70, 36, 24, 42], [100, 24, 18, 54],
@@ -222,31 +235,58 @@ function drawCity(o, style) {
 }
 
 function drawNeighborPeaks(o, style) {
+  // The bottom band of the frame used to be dead mist with two flat grey
+  // diamonds. v6.5 fills it with the city below the rooftop: a distant
+  // rooftop silhouette band along the bottom edge (left and right of the
+  // hotbar), then two smaller, richer neighbouring rooftops in the corners.
+  // All coordinates are fixed — no rnd()/pick() here — so the seeded RNG
+  // sequence for the deck and plants drawn after this is untouched.
+  // Distant rooftop silhouettes, left and right of the hotbar dock.
+  const sil = shade(style.cityMid, -30);
+  const silRoofs = [
+    [0, 244, 52], [50, 238, 60], [108, 246, 48], [154, 240, 36],
+    [330, 242, 48], [376, 236, 58], [432, 244, 44], [474, 238, 38],
+  ];
+  o.fillStyle = sil;
+  for (const [rx, ry, rw] of silRoofs) o.fillRect(rx, ry, rw, 288 - ry);
+  o.globalAlpha = 0.5;
+  o.fillStyle = '#ffb84a';
+  for (const [rx, ry, rw] of silRoofs) {
+    o.fillRect(rx + 8, ry + 10, 2, 3);
+    o.fillRect(rx + rw - 12, ry + 12, 2, 3);
+  }
+  o.globalAlpha = 0.45;
+  o.fillStyle = '#a8b8d8';
+  for (const [rx, ry, rw] of silRoofs) o.fillRect(rx + Math.floor(rw / 2) - 1, ry + 20, 2, 3);
+  o.globalAlpha = 1;
   // Two lower neighbouring rooftops peeking in at the extreme bottom corners,
   // drawn in the same 2:1 iso projection. The centre behind the dock stays mist.
+  // Smaller than v6.4 (half-width 44, not 54) and detailed — chimney, water
+  // tank and two rows of lit windows per face — so they read as apartments,
+  // not flat slabs.
   const roof = style.snow ? '#8a7a9a' : '#7a6a82';
   const faceL = style.snow ? '#7a6a8e' : '#6a5a72';
   const faceR = style.snow ? '#6a5a7e' : '#5a4a62';
-  for (const [tx, ty] of [[10, 230], [500, 225]]) {
+  for (const [tx, ty] of [[14, 238], [498, 234]]) {
     o.fillStyle = roof;
     o.beginPath();
-    o.moveTo(tx, ty); o.lineTo(tx + 54, ty + 27); o.lineTo(tx, ty + 54); o.lineTo(tx - 54, ty + 27);
+    o.moveTo(tx, ty); o.lineTo(tx + 44, ty + 22); o.lineTo(tx, ty + 44); o.lineTo(tx - 44, ty + 22);
     o.closePath(); o.fill();
     o.fillStyle = faceL;
     o.beginPath();
-    o.moveTo(tx - 54, ty + 27); o.lineTo(tx, ty + 54); o.lineTo(tx, ty + 84); o.lineTo(tx - 54, ty + 57);
+    o.moveTo(tx - 44, ty + 22); o.lineTo(tx, ty + 44); o.lineTo(tx, ty + 66); o.lineTo(tx - 44, ty + 44);
     o.closePath(); o.fill();
     o.fillStyle = faceR;
     o.beginPath();
-    o.moveTo(tx + 54, ty + 27); o.lineTo(tx, ty + 54); o.lineTo(tx, ty + 84); o.lineTo(tx + 54, ty + 57);
+    o.moveTo(tx + 44, ty + 22); o.lineTo(tx, ty + 44); o.lineTo(tx, ty + 66); o.lineTo(tx + 44, ty + 44);
     o.closePath(); o.fill();
     if (style.snow) {
       o.globalAlpha = 0.55;
       o.strokeStyle = SNOW;
       o.lineWidth = 3;
       o.beginPath();
-      o.moveTo(tx, ty); o.lineTo(tx + 54, ty + 27);
-      o.moveTo(tx, ty); o.lineTo(tx - 54, ty + 27);
+      o.moveTo(tx, ty); o.lineTo(tx + 44, ty + 22);
+      o.moveTo(tx, ty); o.lineTo(tx - 44, ty + 22);
       o.stroke();
     } else {
       // pale roof-edge highlight so the diamond reads as a roof, not a flat slab
@@ -254,18 +294,32 @@ function drawNeighborPeaks(o, style) {
       o.strokeStyle = '#c9b8d8';
       o.lineWidth = 1;
       o.beginPath();
-      o.moveTo(tx, ty); o.lineTo(tx + 54, ty + 27);
-      o.moveTo(tx, ty); o.lineTo(tx - 54, ty + 27);
+      o.moveTo(tx, ty); o.lineTo(tx + 44, ty + 22);
+      o.moveTo(tx, ty); o.lineTo(tx - 44, ty + 22);
       o.stroke();
     }
+    // chimney on the right slope, water tank on the left slope
+    o.globalAlpha = 1;
+    o.fillStyle = '#8a4a3a';
+    o.fillRect(tx + 8, ty + 6, 5, 8);
+    o.fillStyle = '#5a3630';
+    o.fillRect(tx + 7, ty + 5, 7, 2);
+    o.fillStyle = '#7a6a5a';
+    o.fillRect(tx - 14, ty + 8, 8, 6);
+    o.fillStyle = '#5a4a42';
+    o.fillRect(tx - 14, ty + 8, 8, 2);
+    // two rows of lit windows on each face (full-width band ty+44..ty+66)
     o.globalAlpha = 0.65;
     o.fillStyle = '#ffb84a';
-    o.fillRect(tx - 2, ty + 38, 2, 2);
-    o.fillRect(tx - 14, ty + 44, 2, 2);
+    for (const wy of [ty + 50, ty + 60]) {
+      for (const wx of [tx - 36, tx - 24, tx - 12, tx + 12, tx + 24, tx + 36]) {
+        o.fillRect(wx, wy, 2, 3);
+      }
+    }
     o.globalAlpha = 0.55;
     o.fillStyle = '#a8b8d8';
-    o.fillRect(tx + 2, ty + 48, 2, 2);
-    o.fillRect(tx + 12, ty + 42, 2, 2);
+    o.fillRect(tx - 30, ty + 55, 2, 3);
+    o.fillRect(tx + 30, ty + 55, 2, 3);
     o.globalAlpha = 1;
   }
   const mist = o.createLinearGradient(0, 180, 0, 288);
@@ -283,7 +337,7 @@ function drawWeather(o, style, weather) {
     for (let k = 0; k < n; k++) {
       const x = 10 + rnd() * 492;
       const y = rnd() * 240;
-      o.globalAlpha = 0.4 + rnd() * 0.5;
+      o.globalAlpha = 0.55 + rnd() * 0.45;
       o.fillStyle = '#ffffff';
       const s = rnd() > 0.7 ? 2 : 1;
       o.fillRect(Math.round(x), Math.round(y), s, s);
@@ -291,14 +345,17 @@ function drawWeather(o, style, weather) {
     o.globalAlpha = 1;
   }
   if (weather === 'Rain') {
-    o.strokeStyle = 'rgba(120,160,200,0.7)';
+    // Stronger streaks so rain reads at a glance in the cover shot:
+    // brighter + longer, same 60 streaks (RNG call count unchanged, so the
+    // seeded deck/city drawn after this is pixel-identical to v6.3).
+    o.strokeStyle = 'rgba(170,205,235,0.9)';
     o.lineWidth = 1;
     o.beginPath();
     for (let k = 0; k < 60; k++) {
       const x = rnd() * 512;
       const y = rnd() * 220;
       o.moveTo(x, y);
-      o.lineTo(x - 3, y + 12);
+      o.lineTo(x - 3, y + 16);
     }
     o.stroke();
     // Ripples live in the deck layer now (drawRainRipples, called from
@@ -832,9 +889,20 @@ function drawGardener(o, gameState, style) {
   const [gtx, gty] = tileTop(bed.i0 + bed.w, bed.j0);
   const FX = gtx;
   const FY = gty + 16;
+  const scale = gardenerScale(gameState);
+  if (scale > 1.2) {
+    // Soft dark halo behind the gardener (back beds only): it separates him
+    // from the pale sky, the tall plants and the gold selection diamond
+    // crossing behind him. Same shadow colour as the rest of the scene.
+    const halo = o.createRadialGradient(FX, FY - 14, 2, FX, FY - 14, 26);
+    halo.addColorStop(0, 'rgba(20,14,40,0.18)');
+    halo.addColorStop(1, 'rgba(20,14,40,0)');
+    o.fillStyle = halo;
+    o.beginPath(); o.arc(FX, FY - 14, 26, 0, Math.PI * 2); o.fill();
+  }
   o.save();
   o.translate(FX, FY);
-  o.scale(1.2, 1.2);
+  o.scale(scale, scale);
   o.translate(-FX, -FY);
   o.fillStyle = SHADOW;
   o.beginPath(); o.ellipse(FX, FY + 1, 12, 3, 0, 0, Math.PI * 2); o.fill();
@@ -874,19 +942,52 @@ function drawGardener(o, gameState, style) {
     px(o, FX + 5, FY - 18, 4, 8, PAL.scarf);
     px(o, FX + 5, FY - 11, 4, 2, PAL.scarfHi);
   }
-  // watering can held up over the bed — big, bright teal, rose head pointing
-  // down at the plants (raised 8px so the pour has room to arc)
-  px(o, FX - 30, FY - 31, 13, 9, PAL.can);
-  px(o, FX - 30, FY - 31, 13, 3, PAL.canLight);
-  px(o, FX - 30, FY - 24, 13, 2, PAL.canDark);
-  px(o, FX - 29, FY - 30, 3, 2, '#b8e8f8');
-  px(o, FX - 32, FY - 30, 2, 5, PAL.canDark);
-  px(o, FX - 34, FY - 29, 2, 3, PAL.can);
-  px(o, FX - 36, FY - 28, 2, 2, PAL.canLight);
-  // spout pointing down toward the bed, with a rose head
-  px(o, FX - 33, FY - 27, 3, 2, PAL.can);
-  px(o, FX - 35, FY - 25, 3, 2, PAL.canDark);
-  px(o, FX - 36, FY - 23, 3, 2, PAL.canLight);
+  // Tool-aware hands (v6.5): the gardener holds the tool that matches his
+  // action — shears when harvesting, the can when watering. Before v6.5 he
+  // always held the can, so the Autumn harvest shot showed him watering a
+  // pumpkin he was meant to be cutting.
+  if (gameState.gardenerAction === 'harvest') {
+    // shears in the raised hand, blades short and open toward the bed
+    // (long bright blades read as a white stick across the bed — v6.5 fix 2)
+    o.strokeStyle = '#b0b0a8';
+    o.lineWidth = 2;
+    o.beginPath(); o.moveTo(FX - 19, FY - 25); o.lineTo(FX - 28, FY - 30); o.stroke();
+    o.beginPath(); o.moveTo(FX - 19, FY - 25); o.lineTo(FX - 28, FY - 19); o.stroke();
+    o.strokeStyle = '#5a6a72';
+    o.lineWidth = 1;
+    o.beginPath(); o.moveTo(FX - 19, FY - 23); o.lineTo(FX - 27, FY - 18); o.stroke();
+    // red finger loops gripped by the raised hand — the clearest shears tell
+    px(o, FX - 18, FY - 30, 5, 5, '#c25a34');
+    px(o, FX - 17, FY - 29, 2, 2, '#5a2a1a');
+    px(o, FX - 18, FY - 24, 5, 5, '#c25a34');
+    px(o, FX - 17, FY - 23, 2, 2, '#5a2a1a');
+    // gold pivot
+    px(o, FX - 20, FY - 26, 3, 3, '#f2c94a');
+    px(o, FX - 19, FY - 25, 1, 1, '#8a6a1f');
+    // snip glints at the lower blade tip
+    px(o, FX - 30, FY - 21, 2, 2, '#ffffff');
+    px(o, FX - 26, FY - 16, 2, 2, '#ffffff');
+    // a harvested pumpkin carried in the hanging left hand
+    px(o, FX + 5, FY - 13, 9, 6, '#d97a2a');
+    px(o, FX + 6, FY - 12, 7, 4, '#f2a85a');
+    px(o, FX + 8, FY - 12, 1, 5, '#b85c1e');
+    px(o, FX + 11, FY - 12, 1, 5, '#b85c1e');
+    px(o, FX + 8, FY - 15, 2, 3, '#5a7d4a');
+  } else {
+    // watering can held up over the bed — big, bright teal, rose head pointing
+    // down at the plants (raised 8px so the pour has room to arc)
+    px(o, FX - 30, FY - 31, 13, 9, PAL.can);
+    px(o, FX - 30, FY - 31, 13, 3, PAL.canLight);
+    px(o, FX - 30, FY - 24, 13, 2, PAL.canDark);
+    px(o, FX - 29, FY - 30, 3, 2, '#b8e8f8');
+    px(o, FX - 32, FY - 30, 2, 5, PAL.canDark);
+    px(o, FX - 34, FY - 29, 2, 3, PAL.can);
+    px(o, FX - 36, FY - 28, 2, 2, PAL.canLight);
+    // spout pointing down toward the bed, with a rose head
+    px(o, FX - 33, FY - 27, 3, 2, PAL.can);
+    px(o, FX - 35, FY - 25, 3, 2, PAL.canDark);
+    px(o, FX - 36, FY - 23, 3, 2, PAL.canLight);
+  }
   o.restore();
 }
 
@@ -1013,12 +1114,13 @@ export function drawWorld(o, gameState) {
   drawDeck(o, style, raining);
   drawParapet(o, style);
   drawProps(o, style);
-  // beds in depth order; the front bed (D) is drawn last, after the gardener
-  const order = gameState.beds.filter((b) => b.id !== 'D');
-  for (const bed of order) drawBed(o, bed, style);
+  // beds in depth order, then the gardener LAST: he stands on the near side
+  // of his bed, so no bed may ever cover him. (v6.3 drew front bed D after
+  // the gardener, which buried him waist-deep whenever he worked bed D —
+  // worst in the Autumn harvest shot. His sprite never overlaps a bed he
+  // is not working: back-bed gardeners sit above the front beds' top edge.)
+  for (const bed of gameState.beds) drawBed(o, bed, style);
   drawGardener(o, gameState, style);
-  const bedD = gameState.beds.find((b) => b.id === 'D');
-  if (bedD) drawBed(o, bedD, style);
   // water pour last, so it is never hidden under the front bed
   if (gameState.gardenerAction === 'water') drawWaterPour(o, gameState);
   // warm motes drifting near the lights

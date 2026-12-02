@@ -239,11 +239,16 @@ function drawHud(ctx, gameState) {
     ctx.fillStyle = '#c25a34';
     ctx.beginPath(); ctx.arc(52, 55, 5, 0, Math.PI * 2); ctx.fill();
   } else {
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(46, 48, 5, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(58, 48, 5, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#7ba05b';
-    ctx.beginPath(); ctx.arc(52, 58, 6, 0, Math.PI * 2); ctx.fill();
+    // Spring badge — a sprout: stem + two leaves. v6.3 drew two white dots
+    // over a green blob, which read as a face at badge size.
+    ctx.fillStyle = '#4a6b3e';
+    ctx.fillRect(50, 50, 4, 14);
+    ctx.fillStyle = '#e8f2c8';
+    ctx.beginPath(); ctx.ellipse(45, 50, 7, 4, -0.6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(59, 50, 7, 4, 0.6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#a8d88a';
+    ctx.beginPath(); ctx.ellipse(45, 50, 4, 2, -0.6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(59, 50, 4, 2, 0.6, 0, Math.PI * 2); ctx.fill();
   }
   ctx.fillStyle = INK;
   ctx.font = 'bold 18px monospace';

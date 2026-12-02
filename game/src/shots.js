@@ -44,7 +44,7 @@ export function applyShot(gameState, shotName) {
     gameState.totalDays = 4;
     gameState.weather = 'Rain';
     gameState.coins = 120;
-    gameState.water = 80;
+    gameState.water = 100; // rain refills the barrel (brief §3: Spring barrel full)
     gameState.seeds = 12;
     gameState.harvest = 3;
     gameState.best = 3;
