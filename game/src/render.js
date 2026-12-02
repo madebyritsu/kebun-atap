@@ -275,19 +275,30 @@ function drawHud(ctx, gameState) {
 
   // Top-right: coins, water barrel level, seeds + harvest + best.
   rpgPanel(ctx, 748, 16, 260, 104);
-  // coin row (lifted 1px so the rain drop below clears the coin's stroke)
+  // Dimensional gold coin, r=10 (dia 20px): warm gold fill, thin dark-gold outer
+  // rim, amber inner emboss ring, cream shine arc upper-left. The '$' lives
+  // ONLY in the coin (centred with textBaseline='middle'); the number is bare
+  // so it can never read doubled. Coin centre y=44, number middle-aligned.
+  const coinX = 778, coinY = 44, coinR = 10;
   ctx.fillStyle = '#f2c94a';
-  ctx.beginPath(); ctx.arc(778, 45, 13, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(778, 45, 13, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(coinX, coinY, coinR, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#8a6a1f';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(coinX, coinY, coinR - 0.5, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#c8921a';
+  ctx.beginPath(); ctx.arc(coinX, coinY, coinR - 3, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,250,230,0.9)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(coinX, coinY, coinR - 2, Math.PI * 1.05, Math.PI * 1.45); ctx.stroke();
   ctx.fillStyle = INK;
-  ctx.font = 'bold 16px monospace';
+  ctx.font = 'bold 12px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('$', 778, 51);
+  ctx.textBaseline = 'middle';
+  ctx.fillText('$', coinX, coinY + 0.5);
   ctx.textAlign = 'left';
   ctx.font = 'bold 22px monospace';
-  ctx.fillText(`$${gameState.coins}`, 800, 53);
+  ctx.fillText(`${gameState.coins}`, 800, coinY);
+  ctx.textBaseline = 'alphabetic';
   // water drop icon + glass-tube bar, drop + bar + percent on one centre line (y=72)
   // (lowered 5px from y=67 so the coin row above no longer crowds it)
   ctx.fillStyle = '#4a9ad8';

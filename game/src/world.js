@@ -301,15 +301,10 @@ function drawWeather(o, style, weather) {
       o.lineTo(x - 3, y + 12);
     }
     o.stroke();
-    // ripples on the wet deck
-    o.strokeStyle = 'rgba(200,225,245,0.5)';
-    for (let k = 0; k < 8; k++) {
-      const x = 60 + rnd() * 392;
-      const y = 60 + rnd() * 160;
-      o.beginPath();
-      o.ellipse(x, y, 4 + rnd() * 3, 1.5, 0, 0, Math.PI * 2);
-      o.stroke();
-    }
+    // Ripples live in the deck layer now (drawRainRipples, called from
+    // drawDeck): drawn here, on the sky layer, every ripple outside the deck
+    // diamond floated in the air — and every one inside it was hidden under
+    // the tiles drawn later.
   }
 }
 
@@ -515,7 +510,7 @@ function drawDeck(o, style, raining) {
     }
   }
   // Rain wets the deck: darkened tiles plus small puddles with a sky sheen.
-  if (raining) drawRainPuddles(o);
+  if (raining) { drawRainPuddles(o); drawRainRipples(o); }
 }
 
 // Rain puddles on fixed open-deck spots (never under a bed), so the seeded
@@ -543,6 +538,25 @@ function drawRainPuddles(o) {
     o.strokeStyle = 'rgba(230,242,250,0.8)';
     o.lineWidth = 1;
     o.beginPath(); o.ellipse(pxc, pyc, w / 2 + 2, h / 2 + 1, 0, 0, Math.PI * 2); o.stroke();
+  }
+}
+
+// Rain ripples on the deck floor, drawn in the deck layer (after the tiles,
+// so they stay visible) and constrained inside the deck diamond: top
+// (256,20), left/right (94/418,101), bottom (256,182). Half-width at height
+// y is (y-20)*2 above the middle, (182-y)*2 below it; the 10px inset keeps
+// the widest ellipse (rx 7) fully on the deck, with its 1.5px height inside
+// the diamond's vertical span too.
+function drawRainRipples(o) {
+  o.strokeStyle = 'rgba(200,225,245,0.5)';
+  o.lineWidth = 1;
+  for (let k = 0; k < 8; k++) {
+    const y = 36 + rnd() * 130; // 36..166
+    const halfW = y <= 101 ? (y - 20) * 2 : (182 - y) * 2;
+    const x = 256 + (rnd() * 2 - 1) * Math.max(0, halfW - 10);
+    o.beginPath();
+    o.ellipse(x, y, 4 + rnd() * 3, 1.5, 0, 0, Math.PI * 2);
+    o.stroke();
   }
 }
 
