@@ -288,32 +288,33 @@ function drawHud(ctx, gameState) {
   ctx.textAlign = 'left';
   ctx.font = 'bold 22px monospace';
   ctx.fillText(`$${gameState.coins}`, 800, 53);
-  // water drop icon + glass-tube bar, drop + bar + percent on one centre line (y=67)
+  // water drop icon + glass-tube bar, drop + bar + percent on one centre line (y=72)
+  // (lowered 5px from y=67 so the coin row above no longer crowds it)
   ctx.fillStyle = '#4a9ad8';
   ctx.beginPath();
-  ctx.moveTo(774, 60);
-  ctx.quadraticCurveTo(781, 68, 779, 71);
-  ctx.quadraticCurveTo(777, 74, 774, 74);
-  ctx.quadraticCurveTo(771, 74, 769, 71);
-  ctx.quadraticCurveTo(767, 68, 774, 60);
+  ctx.moveTo(774, 65);
+  ctx.quadraticCurveTo(781, 73, 779, 76);
+  ctx.quadraticCurveTo(777, 79, 774, 79);
+  ctx.quadraticCurveTo(771, 79, 769, 76);
+  ctx.quadraticCurveTo(767, 73, 774, 65);
   ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#ffffff';
-  ctx.beginPath(); ctx.arc(771, 66, 2, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(771, 71, 2, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#d8e8f2';
-  ctx.fillRect(790, 60, 150, 14);
+  ctx.fillRect(790, 65, 150, 14);
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2;
-  ctx.strokeRect(791, 61, 148, 12);
+  ctx.strokeRect(791, 66, 148, 12);
   ctx.fillStyle = '#4a7ab8';
-  ctx.fillRect(792, 62, Math.round(146 * gameState.water / 100), 10);
+  ctx.fillRect(792, 67, Math.round(146 * gameState.water / 100), 10);
   ctx.fillStyle = 'rgba(255,255,255,0.7)';
-  ctx.fillRect(792, 63, Math.round(146 * gameState.water / 100), 2);
+  ctx.fillRect(792, 68, Math.round(146 * gameState.water / 100), 2);
   ctx.strokeStyle = 'rgba(255,255,255,0.5)';
   ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(791, 61); ctx.lineTo(939, 61); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(791, 66); ctx.lineTo(939, 66); ctx.stroke();
   ctx.fillStyle = INK;
   ctx.font = 'bold 12px monospace';
-  ctx.fillText(`${gameState.water}%`, 946, 72);
+  ctx.fillText(`${gameState.water}%`, 946, 77);
   // inventory row: seeds, harvest, best — raised for a balanced bottom padding
   ctx.font = 'bold 12px monospace';
   ctx.fillStyle = INK;
